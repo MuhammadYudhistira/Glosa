@@ -53,7 +53,7 @@ export function LandingHero({
                 className="landing-explore-button"
                 onClick={onExplore}
               >
-                ▶ Jelajahi ruang baca
+                <span aria-hidden="true">▶</span> Jelajahi ruang baca
                 {exploreLabel && (
                   <span className="landing-only-phone"> {exploreLabel}</span>
                 )}

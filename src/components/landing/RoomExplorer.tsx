@@ -19,6 +19,8 @@ import { readAutoloadEnv, shouldAutoloadRoom } from "./room-autoload"
 const loadRoom = () => lazy(() => import("./Room3D"))
 
 const FAILED = "Ruang 3D tidak bisa dibuka di perangkat ini."
+/** How long the failure notice stays up. */
+const ALERT_MS = 6000
 
 class LoadGuard extends Component<
   { onFail: () => void; children: ReactNode },
@@ -88,6 +90,13 @@ export function RoomExplorer({
     return () => observer.disconnect()
   }, [heroRef])
 
+  // The failure notice goes away by itself.
+  useEffect(() => {
+    if (!alerting) return
+    const id = window.setTimeout(() => setAlerting(false), ALERT_MS)
+    return () => window.clearTimeout(id)
+  }, [alerting])
+
   // Entering: lock the page, focus Kembali; leaving: give focus back.
   useEffect(() => {
     if (exploring) {
@@ -98,7 +107,14 @@ export function RoomExplorer({
         setAttempt((n) => n + 1)
       }
       setAlerting(false)
-      setStillOnly(!detectEnvironment().webgl)
+      // Without WebGL there is no room to show: say so and go back to the hero.
+      if (!detectEnvironment().webgl) {
+        setStillOnly(true)
+        setAlerting(true)
+        onExit()
+        return
+      }
+      setStillOnly(false)
       window.scrollTo({ top: 0 })
       document.documentElement.style.overflow = "hidden"
       back.current?.focus()
@@ -117,9 +133,10 @@ export function RoomExplorer({
     wasExploring.current = exploring
   }, [exploring])
 
-  const mounted = (ambient || exploring) && !failed
+  const mounted = (ambient || (exploring && !stillOnly)) && !failed
   const fail = () => {
     setFailed(true)
+    setLive(false)
     // Behind the hero a failure is silent; only a visit that asked says so.
     if (exploringNow.current) {
       setAlerting(true)
@@ -146,6 +163,7 @@ export function RoomExplorer({
                 interactive={exploring}
                 paused={!exploring && !heroVisible}
                 onLive={setLive}
+                onFail={fail}
                 onNote={(id: HotspotId) => setNote(LANDING_NOTES[id] ?? null)}
               />
             </Suspense>
@@ -164,14 +182,9 @@ export function RoomExplorer({
             className="landing-explore-button landing-explore-back"
             onClick={onExit}
           >
-            ← Kembali
+            <span aria-hidden="true">←</span> Kembali
           </button>
-          {stillOnly && (
-            <p role="status" className="landing-explore-loading">
-              {FAILED}
-            </p>
-          )}
-          {!live && !stillOnly && (
+          {!live && (
             <p className="landing-explore-loading">Menyiapkan ruang baca…</p>
           )}
           {note && (

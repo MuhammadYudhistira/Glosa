@@ -2806,7 +2806,7 @@
 .landing-room-layer:not([data-exploring]) .lobby-overlay { visibility: hidden; }
 /* The book slides out sideways in explore mode; that must not widen the phone viewport. */
 .landing { overflow-x: clip; }
-.landing-hero-copy, .landing-book { transition: opacity 0.5s, transform 0.6s cubic-bezier(0.22, 0.8, 0.24, 1); }
+.landing-hero-copy, .landing-book { transition: opacity 0.5s cubic-bezier(0.22, 0.8, 0.24, 1), transform 0.6s cubic-bezier(0.22, 0.8, 0.24, 1); }
 .landing[data-exploring] .landing-hero { pointer-events: none; }
 .landing[data-exploring] .landing-hero-copy { opacity: 0; transform: translateX(-40px); pointer-events: none; }
 .landing[data-exploring] .landing-book { opacity: 0; transform: translateX(80px); pointer-events: none; }
@@ -2823,7 +2823,8 @@
 }
 .landing-explore-loading { top: 45%; }
 .landing-explore-note { top: 4.5rem; border: 1px solid rgb(47 224 184 / 0.4); }
-.landing-room-failed { position: fixed; z-index: 3; top: 1rem; }
+/* At the bottom: at the top it would cover the Masuk and Daftar links on a phone. */
+.landing-room-failed { position: fixed; z-index: 3; top: auto; bottom: 1.5rem; }
 .landing-explore-hint { position: absolute; left: 50%; bottom: 5rem; translate: -50% 0; font-size: 0.8rem; opacity: 0.85; }
 /* right: 5rem clears the floating palm button the root layout puts in the corner. */
 .landing-explore-cta { position: absolute; right: 5rem; bottom: 1rem; }

@@ -16,11 +16,14 @@ export default function Room3D({
   paused,
   onLive,
   onNote,
+  onFail,
 }: {
   interactive: boolean
   paused: boolean
   onLive: (live: boolean) => void
   onNote: (id: HotspotId) => void
+  /** The 3D scene could not start or was lost after it mounted. */
+  onFail: () => void
 }) {
   const scene = useRef<LobbySceneHandle>(null)
   const [live, setLive] = useState(false)
@@ -53,6 +56,7 @@ export default function Room3D({
         onActivate={(id) => onNote(id)}
         onTap={(id) => id && onNote(id)}
         onLiveChange={liveChanged}
+        onFail={onFail}
       />
     </div>
   )

@@ -108,6 +108,7 @@ export function LobbyScene({
   onEscapePlace,
   onHover,
   onLiveChange,
+  onFail,
   paused = false,
   showcase = [],
   plant = "tunas",
@@ -139,6 +140,8 @@ export function LobbyScene({
   onHover?: (id: HotspotId | null) => void
   /** Whether a live 3D camera is on screen, so showSpot can move it. */
   onLiveChange?: (live: boolean) => void
+  /** The 3D scene could not start or was lost; the still image takes over. */
+  onFail?: () => void
   /** Behind a popup: the 3D scene keeps its last frame (spec 1F §4.5). */
   paused?: boolean
   /** The finished books for the display cabinet. */
@@ -430,6 +433,7 @@ export function LobbyScene({
             stageRef.current = null
             setQuality("diam")
             setMode("still")
+            onFail?.()
           }}
         />
       )}

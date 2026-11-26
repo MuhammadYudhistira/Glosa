@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { chromium, devices, expect, test } from "@playwright/test"
 import { hydrated } from "./helpers/members"
 
 test("a visitor tries a word and finds the way in", async ({ page }) => {
@@ -29,34 +29,65 @@ test("the footer opens the legal pages", async ({ page }) => {
 
 // The dev server also answers "?import" stubs for models (a tiny module that
 // exports the URL); the models themselves are what must not be fetched.
-const ROOM_FILES = /\.glb(\?(?!import)|$)|\/scene\/stage|\/landing\/Room3D/
+const ROOM_FILES =
+  /\.glb(\?(?!import)|$)|\/scene\/stage|\/landing\/Room3D|\/deps\/three/
 
 test("a phone loads the 3D room only when asked", async ({
+  baseURL,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "phones wait for the button")
+  // The mobile project turns WebGL off; this phone draws it on the CPU.
+  const browser = await chromium.launch({
+    args: [
+      "--use-gl=angle",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+    ],
+  })
+  try {
+    const context = await browser.newContext({ ...devices["Pixel 7"], baseURL })
+    const page = await context.newPage()
+    const requested: Array<string> = []
+    page.on("request", (request) => requested.push(request.url()))
+    await page.goto("/")
+    await hydrated(page)
+    // A fixed wait on purpose: the check is that nothing is requested after the
+    // idle decision (3 s), and no event marks that moment.
+    await page.waitForTimeout(3500)
+    expect(requested.filter((url) => ROOM_FILES.test(url))).toEqual([])
+    const explore = page.getByRole("button", { name: /Jelajahi ruang baca/ })
+    await explore.click()
+    await expect(
+      page.getByRole("region", { name: "Ruang baca 3D, bisa diputar" })
+    ).toBeVisible()
+    await expect
+      .poll(() => requested.some((url) => /\/landing\/Room3D/.test(url)))
+      .toBe(true)
+    await page.getByRole("button", { name: /Kembali/ }).click()
+    await expect(
+      page.getByRole("region", { name: "Ruang baca 3D, bisa diputar" })
+    ).toBeHidden()
+    await expect(explore).toBeFocused()
+  } finally {
+    await browser.close()
+  }
+})
+
+test("a phone without WebGL is told so and stays on the page", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "phones wait for the button")
-  const requested: Array<string> = []
-  page.on("request", (request) => requested.push(request.url()))
   await page.goto("/")
   await hydrated(page)
-  // A fixed wait on purpose: the check is that nothing is requested after the
-  // idle decision (3 s), and no event marks that moment.
-  await page.waitForTimeout(3500)
-  expect(requested.filter((url) => ROOM_FILES.test(url))).toEqual([])
-  const explore = page.getByRole("button", { name: /Jelajahi ruang baca/ })
-  await explore.click()
-  await expect(
-    page.getByRole("region", { name: "Ruang baca 3D, bisa diputar" })
-  ).toBeVisible()
-  await expect
-    .poll(() => requested.some((url) => /\/landing\/Room3D/.test(url)))
-    .toBe(true)
-  await page.getByRole("button", { name: /Kembali/ }).click()
+  await page.getByRole("button", { name: /Jelajahi ruang baca/ }).click()
+  await expect(page.getByRole("alert")).toContainText(
+    "Ruang 3D tidak bisa dibuka"
+  )
   await expect(
     page.getByRole("region", { name: "Ruang baca 3D, bisa diputar" })
   ).toBeHidden()
-  await expect(explore).toBeFocused()
 })
 
 test.describe("with reduced motion", () => {
