@@ -6,6 +6,9 @@ export const STILL_SIZE: Viewport = { width: 2560, height: 1440 }
 /** What the still image shows: the wide-screen start view. */
 export const STILL_VIEW: View = startView(STILL_SIZE)
 
+/** The AVIF sources of the still, shared with the landing page's preload. */
+export const STILL_AVIF_SRCSET = `${stillUrl("lobby-still-1280.avif")} 1280w, ${stillUrl("lobby-still.avif")} 2560w`
+
 /**
  * The lobby drawn once (spec 1D §3.1): the poster while the 3D scene loads,
  * the scene itself without WebGL, and the backdrop of the welcome and sign-in
@@ -23,11 +26,7 @@ export function LobbyStill({
 }) {
   return (
     <picture>
-      <source
-        type="image/avif"
-        srcSet={`${stillUrl("lobby-still-1280.avif")} 1280w, ${stillUrl("lobby-still.avif")} 2560w`}
-        sizes={sizes}
-      />
+      <source type="image/avif" srcSet={STILL_AVIF_SRCSET} sizes={sizes} />
       <source
         type="image/webp"
         srcSet={`${stillUrl("lobby-still-1280.webp")} 1280w, ${stillUrl("lobby-still.webp")} 2560w`}

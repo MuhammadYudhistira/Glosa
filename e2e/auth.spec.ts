@@ -23,7 +23,7 @@ test("the membership form checks usernames as they are typed", async ({
   page,
 }) => {
   await page.goto("/")
-  await page.getByRole("link", { name: "Buat ruang baca" }).click()
+  await page.getByRole("link", { name: "Buat ruang baca" }).first().click()
   await expect(page).toHaveURL(/\/register$/)
   await hydrated(page)
   const usernameField = page.getByLabel("Nama pengguna")
