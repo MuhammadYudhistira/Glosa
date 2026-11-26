@@ -1,12 +1,14 @@
 // Picks the build files the service worker leaves out of its precache: the 3D
 // room (three.js, the stage chunk, the landing's Room3D chunk and the .glb
-// models). They are cached the first time they are used instead, so a visitor
+// models) and the landing demo's glosses (a ~225 KB JSON only the landing
+// reads). They are cached the first time they are used instead, so a visitor
 // who never opens the room never downloads it. Pure, so it can be tested.
 
-/** Dynamic entries (manifest keys) that start the 3D room. */
+/** Dynamic entries (manifest keys) that start the 3D room or load the landing's glosses. */
 export const LAZY_ENTRIES = [
   "src/components/lobby/scene/stage.ts",
   "src/components/landing/Room3D.tsx",
+  "src/components/landing/landing-glosses.json",
 ]
 
 /** Every chunk a root loads on its own, the root included. */
@@ -31,7 +33,7 @@ export function pickLazy(manifest, files) {
   for (const entry of LAZY_ENTRIES) {
     if (!manifest[entry]) {
       throw new Error(
-        `${entry} is not in the client build manifest: the 3D room would silently go back into the precache`
+        `${entry} is not in the client build manifest: it would silently go back into the precache`
       )
     }
   }

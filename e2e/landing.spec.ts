@@ -84,7 +84,14 @@ test.describe("the reader demo", () => {
     await hydrated(page)
     await expect(page.getByRole("dialog")).toContainText("acknowledged")
     expect(await page.evaluate(() => window.scrollY)).toBe(0)
-    await expect(page.getByRole("region", { name: REGION })).not.toBeFocused()
+    // Focus is neither in the popup nor on the page: it stayed where it was.
+    expect(
+      await page.evaluate(
+        () =>
+          document.activeElement === null ||
+          document.activeElement === document.body
+      )
+    ).toBe(true)
   })
 
   test("a phone shows the hint, and a tap opens the meaning as a sheet", async ({
@@ -134,7 +141,21 @@ test.describe("the reader demo", () => {
     await select("truth universally", "")
     await expect(page.getByRole("button", { name: "Highlight" })).toBeVisible()
     await select(null, "acknowledged")
-    await page.waitForTimeout(500)
+    await expect
+      .poll(() => page.evaluate(() => window.getSelection()?.toString()))
+      .toBe("truth universally acknowledged")
+    // The demo refreshes its range 250 ms after the selection settles; tapping
+    // Highlight earlier would use the first range.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          let timer = window.setTimeout(resolve, 400)
+          document.addEventListener("selectionchange", () => {
+            window.clearTimeout(timer)
+            timer = window.setTimeout(resolve, 400)
+          })
+        })
+    )
     await page.getByRole("button", { name: "Highlight" }).tap()
     await expect(page.locator("[data-highlight]")).toHaveText(
       "truth universally acknowledged"

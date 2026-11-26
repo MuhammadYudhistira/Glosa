@@ -12,6 +12,7 @@ type Chunk = {
 
 const STAGE = "src/components/lobby/scene/stage.ts"
 const ROOM = "src/components/landing/Room3D.tsx"
+const GLOSSES = "src/components/landing/landing-glosses.json"
 
 function manifest(): Record<string, Chunk> {
   return {
@@ -32,6 +33,7 @@ function manifest(): Record<string, Chunk> {
       css: ["assets/room-1.css"],
       imports: ["main.tsx", "three.js"],
     },
+    [GLOSSES]: { file: "assets/landing-glosses-1.js", isDynamicEntry: true },
     "three.js": { file: "assets/three-1.js" },
     "stage-only.ts": { file: "assets/stage-only-1.js" },
     "reader.ts": {
@@ -52,16 +54,18 @@ const FILES = [
   "assets/room-1.css",
   "assets/three-1.js",
   "assets/stage-only-1.js",
+  "assets/landing-glosses-1.js",
   "assets/reader-1.js",
   "assets/reader-only-1.js",
   "assets/sofa-1.glb",
 ]
 
 describe("pickLazy", () => {
-  it("puts the 3D chunks, their own imports and the models in LAZY", () => {
+  it("puts the 3D chunks, the landing's glosses, their own imports and the models in LAZY", () => {
     expect(pickLazy(manifest(), FILES).sort()).toEqual(
       [
         "assets/Room3D-1.js",
+        "assets/landing-glosses-1.js",
         "assets/room-1.css",
         "assets/sofa-1.glb",
         "assets/stage-1.js",
@@ -90,12 +94,15 @@ describe("pickLazy", () => {
     expect(pickLazy(m, FILES)).not.toContain("assets/room-1.css")
   })
 
-  it("throws when a 3D entry is missing from the manifest", () => {
+  it("throws when a lazy entry is missing from the manifest", () => {
     const m = manifest()
     delete m[STAGE]
     expect(() => pickLazy(m, FILES)).toThrow(/stage\.ts/)
     const n = manifest()
     delete n[ROOM]
     expect(() => pickLazy(n, FILES)).toThrow(/Room3D/)
+    const o = manifest()
+    delete o[GLOSSES]
+    expect(() => pickLazy(o, FILES)).toThrow(/landing-glosses/)
   })
 })
