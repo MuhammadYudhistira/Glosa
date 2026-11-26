@@ -49,4 +49,30 @@ describe("ReaderToolbar", () => {
     )
     expect(await screen.findByText("cincin")).toBeInTheDocument()
   })
+
+  it("in preview only the display button works", async () => {
+    const onSettings = vi.fn()
+    renderWithRouter(
+      <ReaderToolbar
+        {...props}
+        onSettings={onSettings}
+        bookmarked={false}
+        onBookmark={() => undefined}
+        preview
+      />
+    )
+    const back = await screen.findByRole("button", { name: "Kembali ke rak" })
+    expect(screen.queryByRole("link", { name: "Kembali ke rak" })).toBeNull()
+    expect(back).toBeDisabled()
+    expect(
+      screen.getByRole("button", { name: "Bookmark halaman ini" })
+    ).toBeDisabled()
+    expect(
+      screen.getByRole("button", { name: "Daftar isi dan anotasi" })
+    ).toBeDisabled()
+    const display = screen.getByRole("button", { name: "Tampilan" })
+    expect(display).toBeEnabled()
+    fireEvent.click(display)
+    expect(onSettings).toHaveBeenCalled()
+  })
 })

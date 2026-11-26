@@ -33,6 +33,9 @@ const FONT_FILES: FontSources = {
   },
 }
 
+/** The reader's font files, shared with the landing's reader demo. */
+export const READER_FONT_FILES = FONT_FILES
+
 type FontUrl = { url: string; fetched: boolean }
 
 /**

@@ -86,6 +86,22 @@ describe("ReaderSettingsPanel", () => {
     expect(screen.queryByLabelText("Satu halaman")).toBeNull()
   })
 
+  it("hides two pages when the host does not allow a spread", async () => {
+    stubWideScreen(true)
+    render(
+      <ReaderSettingsPanel
+        open
+        onOpenChange={() => undefined}
+        settings={{ ...DEFAULT_READER_SETTINGS, flow: "paginated" }}
+        onChange={() => undefined}
+        allowSpread={false}
+      />
+    )
+    await screen.findByRole("dialog", { name: "Tampilan" })
+    expect(screen.queryByRole("group", { name: "Dua halaman" })).toBeNull()
+    expect(screen.queryByLabelText("Otomatis")).toBeNull()
+  })
+
   it("does not offer two pages on a phone", async () => {
     stubWideScreen(false)
     renderPanel()

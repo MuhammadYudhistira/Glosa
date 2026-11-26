@@ -37,11 +37,14 @@ export function ReaderSettingsPanel({
   onOpenChange,
   settings,
   onChange,
+  allowSpread = true,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   settings: ReaderSettings
   onChange: (patch: Partial<ReaderSettings>) => void
+  /** The landing's preview: only Tampilan works, with a single page. */
+  allowSpread?: boolean
 }) {
   const wide = useWideScreen()
   return (
@@ -124,7 +127,7 @@ export function ReaderSettingsPanel({
             onChange={(choice) => onChange({ hyphenate: choice === "on" })}
           />
           {/* Two pages need a wide screen and pages (spec 2 §6.7). */}
-          {wide && settings.flow === "paginated" && (
+          {allowSpread && wide && settings.flow === "paginated" && (
             <ChoiceGroup
               legend="Dua halaman"
               name="reader-spread"

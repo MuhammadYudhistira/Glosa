@@ -14,6 +14,7 @@ export function ReaderToolbar({
   onBookmark,
   onToc,
   onSettings,
+  preview = false,
 }: {
   title: string
   hidden: boolean
@@ -24,23 +25,37 @@ export function ReaderToolbar({
   onBookmark: () => void
   onToc: () => void
   onSettings: () => void
+  /** The landing's preview: only Tampilan works. */
+  preview?: boolean
 }) {
   return (
     <header
       className={cn("reader-bar reader-bar-top", hidden && "reader-bar-hidden")}
       inert={hidden}
     >
-      <Link
-        to="/shelf"
-        aria-label="Kembali ke rak"
-        className={buttonVariants({
-          variant: "ghost",
-          size: "icon-lg",
-          className: "size-10",
-        })}
-      >
-        <ArrowLeft aria-hidden="true" />
-      </Link>
+      {preview ? (
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          className="size-10"
+          aria-label="Kembali ke rak"
+          disabled
+        >
+          <ArrowLeft aria-hidden="true" />
+        </Button>
+      ) : (
+        <Link
+          to="/shelf"
+          aria-label="Kembali ke rak"
+          className={buttonVariants({
+            variant: "ghost",
+            size: "icon-lg",
+            className: "size-10",
+          })}
+        >
+          <ArrowLeft aria-hidden="true" />
+        </Link>
+      )}
       <h1 className="min-w-0 flex-1 truncate font-heading text-sm">{title}</h1>
       {syncStatus === "failing" && (
         <output className="shrink-0 text-xs text-amber-300">
@@ -54,6 +69,7 @@ export function ReaderToolbar({
         className="size-10"
         aria-label={bookmarked ? "Hapus bookmark" : "Bookmark halaman ini"}
         aria-pressed={bookmarked}
+        disabled={preview}
         onClick={onBookmark}
       >
         {bookmarked ? (
@@ -67,6 +83,7 @@ export function ReaderToolbar({
         size="icon-lg"
         className="size-10"
         aria-label="Daftar isi dan anotasi"
+        disabled={preview}
         onClick={onToc}
       >
         <List aria-hidden="true" />
