@@ -1,4 +1,6 @@
 import type { WordRect } from "@/components/reader/ReaderPopup"
+import type { WordTap } from "@/components/reader/WordPopup"
+import type { WordHit } from "@/lib/words/word-at"
 import type { Annotation, HighlightColor } from "@/lib/annotations/types"
 import type { Decoration } from "./demo-layout"
 
@@ -100,5 +102,34 @@ export function asAnnotation(h: DemoHighlight): Annotation {
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
+  }
+}
+
+/** A tapped word with its place in the text. */
+export type DemoTap = WordTap & {
+  paragraph: number
+  start: number
+  end: number
+}
+
+/** A word hit in the page with its place in the text, or null outside a paragraph. */
+export function demoTapOf(hit: WordHit, rect: WordRect): DemoTap | null {
+  const paragraph =
+    hit.range.startContainer.parentElement?.closest("p[data-paragraph]")
+  if (!paragraph) return null
+  const start = offsetIn(
+    paragraph,
+    hit.range.startContainer,
+    hit.range.startOffset
+  )
+  return {
+    word: hit.word,
+    sentence: hit.sentence,
+    next: hit.next,
+    cfi: null,
+    rect,
+    paragraph: Number((paragraph as HTMLElement).dataset.paragraph),
+    start,
+    end: start + hit.range.toString().length,
   }
 }

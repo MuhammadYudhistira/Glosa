@@ -215,14 +215,50 @@ describe("ReaderDemo", () => {
     })
 
     it("says so when the text cannot be copied", async () => {
+      const original = Object.getOwnPropertyDescriptor(navigator, "clipboard")
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,
         value: { writeText: () => Promise.reject(new Error("no")) },
       })
-      renderDemo()
+      try {
+        renderDemo()
+        select()
+        fireEvent.click(screen.getByRole("button", { name: "Salin" }))
+        expect(
+          await screen.findByText("Tidak bisa menyalin")
+        ).toBeInTheDocument()
+      } finally {
+        if (original) Object.defineProperty(navigator, "clipboard", original)
+        else Reflect.deleteProperty(navigator, "clipboard")
+      }
+    })
+
+    it("lets the quote card try again after its chunk failed to load", async () => {
+      let attempts = 0
+      const loadQuoteCard = () => {
+        attempts += 1
+        return attempts === 1
+          ? Promise.reject(new Error("chunk"))
+          : import("@/components/reader/QuoteCardDialog")
+      }
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      render(
+        <ReaderDemo
+          hitTest={() => null}
+          openFirst={false}
+          loadQuoteCard={loadQuoteCard}
+        />
+      )
       select()
-      fireEvent.click(screen.getByRole("button", { name: "Salin" }))
-      expect(await screen.findByText("Tidak bisa menyalin")).toBeInTheDocument()
+      fireEvent.click(screen.getByRole("button", { name: "Bagikan" }))
+      expect(
+        await screen.findByText("Kartu kutipan tidak bisa dibuka")
+      ).toBeInTheDocument()
+      select()
+      fireEvent.click(screen.getByRole("button", { name: "Bagikan" }))
+      const card = await screen.findByRole("dialog", { name: "Kartu" })
+      expect(within(card).getByText(QUOTE)).toBeInTheDocument()
+      vi.restoreAllMocks()
     })
 
     it("opens the quote card of a selection", async () => {

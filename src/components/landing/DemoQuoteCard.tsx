@@ -1,14 +1,14 @@
-import { Component, type ReactNode, Suspense, lazy } from "react"
+import type { QuoteCardDialog } from "@/components/reader/QuoteCardDialog"
+import { Component, type ReactNode, Suspense, lazy, useState } from "react"
 import type { SavedForms } from "@/lib/words/saved-marks"
 import { DEMO_AUTHOR, DEMO_TITLE } from "./demo-text"
 import { demoLookupOnce } from "./use-demo-lookup"
 
+type CardModule = { QuoteCardDialog: typeof QuoteCardDialog }
+
 // The card draws on a canvas and pulls in the dictionary: it loads on "Bagikan".
-const QuoteCard = lazy(() =>
-  import("@/components/reader/QuoteCardDialog").then((m) => ({
-    default: m.QuoteCardDialog,
-  }))
-)
+const loadCard = (): Promise<CardModule> =>
+  import("@/components/reader/QuoteCardDialog")
 
 const BOOK = {
   id: "demo",
@@ -47,13 +47,21 @@ export function DemoQuoteCard({
   onClose,
   onFail,
   finalFocus,
+  load = loadCard,
 }: {
   quote: string
   savedForms: SavedForms
   onClose: () => void
   onFail: () => void
   finalFocus: () => HTMLElement | null
+  /** For tests: the import of the card. */
+  load?: () => Promise<CardModule>
 }) {
+  // Made per mount: a lazy component keeps a failed import for good, and the
+  // next "Bagikan" mounts a new one.
+  const [QuoteCard] = useState(() =>
+    lazy(() => load().then((m) => ({ default: m.QuoteCardDialog })))
+  )
   return (
     <Guard onFail={onFail}>
       <Suspense fallback={null}>

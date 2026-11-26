@@ -1,9 +1,13 @@
 import { Link } from "@tanstack/react-router"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
-  AnnotationPopup,
-  type HighlightTap,
-} from "@/components/reader/AnnotationPopup"
+  type ComponentProps,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import { AnnotationPopup } from "@/components/reader/AnnotationPopup"
 import { NoteEditor } from "@/components/reader/NoteEditor"
 import { ReaderFooter } from "@/components/reader/ReaderFooter"
 import { ReaderSettingsPanel } from "@/components/reader/ReaderSettingsPanel"
@@ -30,8 +34,9 @@ import {
 import { DemoPage } from "./DemoPage"
 import { DemoQuoteCard } from "./DemoQuoteCard"
 import {
-  type DemoHighlight,
+  type DemoTap,
   asAnnotation,
+  demoTapOf,
   endRectOf,
   highlightDecorations,
   offsetIn,
@@ -51,35 +56,11 @@ import {
   DEMO_TITLE,
   DEMO_WPM,
 } from "./demo-text"
+import { useDemoAnnotations } from "./use-demo-annotations"
 import { useDemoLookup } from "./use-demo-lookup"
 
 const BOOK = { chapterWords: CHAPTER_WORDS, bookWords: BOOK_WORDS }
 const noop = () => {}
-
-type DemoTap = WordTap & { paragraph: number; start: number; end: number }
-type DemoMark = HighlightTap & { word: DemoTap | null }
-
-/** A word hit in the page with its place in the text, or null outside a paragraph. */
-function demoTapOf(hit: WordHit, rect: WordTap["rect"]): DemoTap | null {
-  const paragraph =
-    hit.range.startContainer.parentElement?.closest("p[data-paragraph]")
-  if (!paragraph) return null
-  const start = offsetIn(
-    paragraph,
-    hit.range.startContainer,
-    hit.range.startOffset
-  )
-  return {
-    word: hit.word,
-    sentence: hit.sentence,
-    next: hit.next,
-    cfi: null,
-    rect,
-    paragraph: Number((paragraph as HTMLElement).dataset.paragraph),
-    start,
-    end: start + hit.range.toString().length,
-  }
-}
 
 /** "2 kata tersimpan · 1 sorotan" plus the way to keep them. */
 function Nudge({ words, highlights }: { words: number; highlights: number }) {
@@ -104,6 +85,7 @@ export function ReaderDemo({
   hitTest = wordAt,
   openFirst = true,
   pagesForTest,
+  loadQuoteCard,
 }: {
   /** For tests: jsdom has no caret from a point. */
   hitTest?: (doc: Document, x: number, y: number) => WordHit | null
@@ -111,6 +93,8 @@ export function ReaderDemo({
   openFirst?: boolean
   /** For tests: jsdom does not lay out columns, so this fixes the page count. */
   pagesForTest?: number
+  /** For tests: the import of the quote card. */
+  loadQuoteCard?: ComponentProps<typeof DemoQuoteCard>["load"]
 }) {
   const [settings, setSettings] = useState(DEFAULT_READER_SETTINGS)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -119,12 +103,20 @@ export function ReaderDemo({
   const [tap, setTap] = useState<DemoTap | null>(null)
   const [saved, setSaved] = useState<Record<string, Array<string>>>({})
   const [touched, setTouched] = useState(false)
-  const [selection, setSelection] = useState<TextSelection | null>(null)
-  const [highlights, setHighlights] = useState<Array<DemoHighlight>>([])
-  const [marked, setMarked] = useState<DemoMark | null>(null)
-  const [noteFor, setNoteFor] = useState<string | null>(null)
+  // The selection as the menu shows it, and its range as it was when made.
+  const [selection, setSelection] = useState<{
+    menu: TextSelection
+    range: Range
+  } | null>(null)
+  const notes = useDemoAnnotations()
+  const { highlights, marked, setMarked, setNoteFor } = notes
   const [sharing, setSharing] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  // An id per notice: the same words again restart the timer.
+  const [notice, setNotice] = useState<{ id: number; text: string } | null>(
+    null
+  )
+  const noticeCount = useRef(0)
+  const say = (text: string) => setNotice({ id: ++noticeCount.current, text })
   const wide = useWideScreen()
   const root = useRef<HTMLElement>(null)
   const opened = useRef(false)
@@ -224,10 +216,14 @@ export function ReaderDemo({
       setSelection(null)
       return
     }
+    const range = found.range.cloneRange()
     setSelection({
-      cfi: "demo-selection",
-      text: found.text,
-      rect: endRectOf(found.range),
+      menu: {
+        cfi: "demo-selection",
+        text: found.text,
+        rect: endRectOf(range),
+      },
+      range,
     })
   }
 
@@ -236,31 +232,26 @@ export function ReaderDemo({
     setSelection(null)
   }
 
-  /** Turns the selected text into a highlight; returns its id. */
+  /** Turns the selection into a highlight; returns its id. */
   function highlightSelection(): string | null {
-    const found = selectedRange(document)
-    if (!found) return null
+    if (!selection) return null
     const parts = partsOfRange(
       Array.from(root.current?.querySelectorAll("p[data-paragraph]") ?? []),
-      found.range
+      selection.range
     )
     if (parts.length === 0) return null
-    const id = crypto.randomUUID()
-    setHighlights((all) => [
-      ...all,
-      { id, color: "yellow", note: "", text: found.text, parts },
-    ])
+    const id = notes.add(selection.menu.text, parts)
     clearSelection()
     return id
   }
 
   async function copySelection() {
-    const text = selection?.text ?? ""
+    const text = selection?.menu.text ?? ""
     clearSelection()
     try {
       await navigator.clipboard.writeText(text)
     } catch {
-      setNotice("Tidak bisa menyalin")
+      say("Tidak bisa menyalin")
     }
   }
 
@@ -276,20 +267,13 @@ export function ReaderDemo({
     })
   }
 
-  function patchHighlight(id: string, patch: Partial<DemoHighlight>) {
-    setHighlights((all) =>
-      all.map((h) => (h.id === id ? { ...h, ...patch } : h))
-    )
-  }
-
   /** Every setting but the theme moves the text between pages, so the demo goes back to the first. */
   function changeSettings(patch: Partial<ReaderSettings>) {
     setSettings((current) => ({ ...current, ...patch }))
     if (Object.keys(patch).some((key) => key !== "theme")) setPage(0)
   }
 
-  const markedHighlight = highlights.find((h) => h.id === marked?.cfi) ?? null
-  const noted = highlights.find((h) => h.id === noteFor) ?? null
+  const { markedHighlight, noted } = notes
 
   return (
     <section ref={root} className="landing-reader" aria-label="Demo Glosa">
@@ -341,7 +325,7 @@ export function ReaderDemo({
         finalFocus={viewportOf}
       />
       <SelectionMenu
-        selection={selection}
+        selection={selection?.menu ?? null}
         onHighlight={() => void highlightSelection()}
         onNote={() => {
           const id = highlightSelection()
@@ -349,21 +333,21 @@ export function ReaderDemo({
         }}
         onCopy={() => void copySelection()}
         onShare={() => {
-          setSharing(selection?.text ?? null)
+          setSharing(selection?.menu.text ?? null)
           clearSelection()
         }}
-        onClose={() => setSelection(null)}
+        onClose={clearSelection}
       />
       <AnnotationPopup
         tap={marked}
         annotation={markedHighlight ? asAnnotation(markedHighlight) : null}
-        onColor={(color) => marked && patchHighlight(marked.cfi, { color })}
+        onColor={(color) => marked && notes.patch(marked.cfi, { color })}
         onNote={() => {
           setNoteFor(marked?.cfi ?? null)
           setMarked(null)
         }}
         onDelete={() => {
-          setHighlights((all) => all.filter((h) => h.id !== marked?.cfi))
+          if (marked) notes.remove(marked.cfi)
           setMarked(null)
         }}
         onMeaning={() => {
@@ -384,7 +368,7 @@ export function ReaderDemo({
         key={noted?.id ?? "no-note"}
         annotation={noted ? asAnnotation(noted) : null}
         onClose={(note) => {
-          if (noted) patchHighlight(noted.id, { note: note.trim() })
+          if (noted) notes.patch(noted.id, { note: note.trim() })
           setNoteFor(null)
         }}
         finalFocus={viewportOf}
@@ -403,14 +387,15 @@ export function ReaderDemo({
           savedForms={savedFormsOf(saved)}
           onClose={() => setSharing(null)}
           onFail={() => {
-            setNotice("Kartu kutipan tidak bisa dibuka")
+            say("Kartu kutipan tidak bisa dibuka")
             setSharing(null)
           }}
           finalFocus={viewportOf}
+          load={loadQuoteCard}
         />
       )}
       {notice !== null && (
-        <output className="landing-reader-notice">{notice}</output>
+        <output className="landing-reader-notice">{notice.text}</output>
       )}
     </section>
   )
