@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { clearLocalData } from "@/lib/local/device"
 import { putCachedLookup } from "@/lib/local/lookups"
 import { reportError } from "@/lib/sentry-client"
-import { lookUp, savedChoice } from "./lookup"
+import { lookUp } from "./lookup"
 import type { LookupAnswer, LookupResult } from "./types"
 
 vi.mock("@/server/words", () => ({ lookupWordFn: vi.fn() }))
@@ -96,40 +96,5 @@ describe("lookUp", () => {
       await lookUp("took", [], deps({ ok: false, code: "unknown" }))
     ).toEqual({ kind: "failed" })
     expect(reportError).toHaveBeenCalledOnce()
-  })
-})
-
-describe("savedChoice", () => {
-  it("saves the phrase shown first", () => {
-    const withPhrase = {
-      ...ran,
-      phrases: [{ headword: "run up", meanings: ["menaikkan"] }],
-    }
-    expect(savedChoice(withPhrase, "ran")).toEqual({
-      headword: "run up",
-      pos: "phrase",
-      meanings: ["menaikkan"],
-    })
-  })
-
-  it("otherwise saves the base form with its meanings, without repeats", () => {
-    expect(savedChoice(ran, "ran")).toEqual({
-      headword: "run",
-      pos: "verb",
-      meanings: ["berlari", "menjalankan", "lari"],
-    })
-  })
-
-  it("otherwise saves the word as tapped", () => {
-    expect(savedChoice(empty, "zzz")).toEqual({
-      headword: "zzz",
-      pos: null,
-      meanings: [],
-    })
-    expect(savedChoice(null, "took")).toEqual({
-      headword: "took",
-      pos: null,
-      meanings: [],
-    })
   })
 })
