@@ -85,7 +85,7 @@ describe("ReaderDemo", () => {
   it("shows the toolbar and the footer of the reader", () => {
     render(<ReaderDemo hitTest={() => null} openFirst={false} />)
     expect(
-      screen.getByRole("heading", { name: "Pride and Prejudice" })
+      screen.getByRole("heading", { level: 2, name: "Pride and Prejudice" })
     ).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "Daftar isi dan anotasi" })
@@ -101,5 +101,51 @@ describe("ReaderDemo", () => {
     const before = screen.getByLabelText("Sisa waktu").textContent
     fireEvent.keyDown(page, { key: "ArrowRight" })
     expect(screen.getByLabelText("Sisa waktu").textContent).not.toBe(before)
+  })
+
+  it("does not turn the page when a word is tapped", () => {
+    render(
+      <ReaderDemo
+        hitTest={fakeHit("acknowledged", ["that", "a"])}
+        openFirst={false}
+        pagesForTest={3}
+      />
+    )
+    const before = screen.getByLabelText("Sisa waktu").textContent
+    fireEvent.click(
+      screen
+        .getByRole("region", { name: "Contoh halaman baca" })
+        .querySelector(".landing-reader-page")!,
+      { clientX: 5, clientY: 100 }
+    )
+    expect(screen.getByLabelText("Sisa waktu").textContent).toBe(before)
+  })
+
+  it("turns the page with a tap on the edge where there is no word", () => {
+    render(
+      <ReaderDemo hitTest={() => null} openFirst={false} pagesForTest={3} />
+    )
+    const region = screen.getByRole("region", { name: "Contoh halaman baca" })
+    region.getBoundingClientRect = () =>
+      ({ left: 0, width: 1000 }) as unknown as DOMRect
+    const before = screen.getByLabelText("Sisa waktu").textContent
+    fireEvent.click(region, { clientX: 950, clientY: 100 })
+    expect(screen.getByLabelText("Sisa waktu").textContent).not.toBe(before)
+  })
+
+  it("underlines the saved word in the page and removes it again", async () => {
+    render(
+      <ReaderDemo
+        hitTest={fakeHit("acknowledged", ["that", "a"])}
+        openFirst={false}
+      />
+    )
+    const region = screen.getByRole("region", { name: "Contoh halaman baca" })
+    fireEvent.click(region.querySelector(".landing-reader-page")!)
+    await screen.findByText("mengakui, membenarkan")
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }))
+    expect(region.querySelector(".landing-mark-saved")).not.toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Tersimpan" }))
+    expect(region.querySelector(".landing-mark-saved")).toBeNull()
   })
 })

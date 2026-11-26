@@ -15,6 +15,7 @@ export function ReaderToolbar({
   onToc,
   onSettings,
   preview = false,
+  titleLevel: Title = "h1",
 }: {
   title: string
   hidden: boolean
@@ -27,6 +28,8 @@ export function ReaderToolbar({
   onSettings: () => void
   /** The landing's preview: only Tampilan works. */
   preview?: boolean
+  /** The title's heading level; the landing page already has its own h1. */
+  titleLevel?: "h1" | "h2"
 }) {
   return (
     <header
@@ -56,7 +59,9 @@ export function ReaderToolbar({
           <ArrowLeft aria-hidden="true" />
         </Link>
       )}
-      <h1 className="min-w-0 flex-1 truncate font-heading text-sm">{title}</h1>
+      <Title className="min-w-0 flex-1 truncate font-heading text-sm">
+        {title}
+      </Title>
       {syncStatus === "failing" && (
         <output className="shrink-0 text-xs text-amber-300">
           Belum tersinkron

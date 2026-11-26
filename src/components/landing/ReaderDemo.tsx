@@ -77,12 +77,12 @@ export function ReaderDemo({
   const opened = useRef(false)
 
   const pages = pagesForTest ?? measured
-  const shown = Math.min(page, pages - 1)
+  const shown = Math.max(0, Math.min(page, pages - 1))
 
   const lookup = useDemoLookup(tap?.word ?? null, tap?.next ?? [])
   const result = lookup.state.kind === "result" ? lookup.state.result : null
   const choice = tap ? savedChoice(result, tap.word) : null
-  const isSaved = choice !== null && choice.headword in saved
+  const isSaved = choice !== null && Object.hasOwn(saved, choice.headword)
 
   const openTap = useCallback((hit: WordHit, rect: WordTap["rect"]) => {
     const paragraph =
@@ -140,7 +140,7 @@ export function ReaderDemo({
     if (!tap || !choice) return
     const headword = choice.headword
     setSaved((current) => {
-      if (headword in current) {
+      if (Object.hasOwn(current, headword)) {
         return Object.fromEntries(
           Object.entries(current).filter(([key]) => key !== headword)
         )
@@ -175,6 +175,7 @@ export function ReaderDemo({
       <div className="landing-reader-window">
         <ReaderToolbar
           preview
+          titleLevel="h2"
           title={DEMO_TITLE}
           hidden={false}
           syncStatus="synced"

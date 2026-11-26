@@ -2862,6 +2862,7 @@
   outline-offset: -2px;
   cursor: pointer;
 }
+.landing-reader-viewport[data-flow="paginated"] { touch-action: pan-y; }
 .landing-reader-viewport[data-flow="scrolled"] { overflow-y: auto; }
 .landing-reader-page { margin-inline: var(--demo-gap); }
 .landing-reader-page p { margin: 0 0 0.9em; }

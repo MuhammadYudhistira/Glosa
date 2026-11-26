@@ -80,17 +80,24 @@ export function DemoPage({
   const paginated = settings.flow === "paginated"
   const face = READER_FONT_FILES[settings.font]
 
-  // Columns as wide as the page, and how many pages they make.
+  // Columns as wide as the page, and how many pages they make. Decorations
+  // only wrap text in spans and never change the layout, so they stay out.
+  const onPagesRef = useRef(onPages)
+  useEffect(() => {
+    onPagesRef.current = onPages
+  })
   useLayoutEffect(() => {
     const frame = viewport.current
     const element = sheet.current
     if (!frame || !element) return
+    let live = true
     const measure = () => {
+      if (!live) return
       if (!paginated) {
         element.style.removeProperty("--demo-col")
         element.style.removeProperty("--demo-step")
         element.style.removeProperty("--demo-m")
-        onPages(1)
+        onPagesRef.current(1)
         return
       }
       const width = element.clientWidth
@@ -100,7 +107,7 @@ export function DemoPage({
       element.style.setProperty("--demo-col", `${width}px`)
       element.style.setProperty("--demo-m", `${gap / 2}px`)
       element.style.setProperty("--demo-step", `${width + gap}px`)
-      onPages(pageCountOf(element.scrollWidth, width, gap))
+      onPagesRef.current(pageCountOf(element.scrollWidth, width, gap))
     }
     measure()
     const observer =
@@ -109,8 +116,11 @@ export function DemoPage({
     // Late fonts change the line breaks.
     const fonts = document.fonts as FontFaceSet | undefined
     void fonts?.ready.then(measure)
-    return () => observer?.disconnect()
-  }, [paginated, paragraphs, decorations, settings, onPages])
+    return () => {
+      live = false
+      observer?.disconnect()
+    }
+  }, [paginated, paragraphs, settings])
 
   // A scrolled page starts at the top again after a change of flow.
   useEffect(() => {
@@ -190,7 +200,12 @@ export function DemoPage({
       onClick={click}
       onPointerDown={pointerDown}
       onPointerUp={pointerUp}
+      onPointerCancel={() => {
+        swipe.current = null
+      }}
       onKeyDown={(event) => {
+        // A scrolled page keeps the browser's own scrolling keys.
+        if (!paginated) return
         const move = keyMove(event.key, event.shiftKey)
         if (!move) return
         event.preventDefault()

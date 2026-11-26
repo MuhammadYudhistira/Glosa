@@ -75,4 +75,18 @@ describe("ReaderToolbar", () => {
     fireEvent.click(display)
     expect(onSettings).toHaveBeenCalled()
   })
+
+  it("can title the page with a level-2 heading", async () => {
+    renderWithRouter(
+      <ReaderToolbar
+        {...props}
+        titleLevel="h2"
+        bookmarked={false}
+        onBookmark={() => undefined}
+      />
+    )
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Buku Uji" })
+    ).toBeInTheDocument()
+  })
 })
