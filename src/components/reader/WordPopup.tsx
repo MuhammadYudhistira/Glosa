@@ -122,11 +122,14 @@ export function WordPopup({
   tap,
   onClose,
   finalFocus,
+  moveFocus,
   ...card
 }: Omit<CardProps, "tap"> & {
   tap: WordTap | null
   onClose: () => void
   finalFocus: () => HTMLElement | null
+  /** False: opens without taking the focus (the landing's demo opens by itself). */
+  moveFocus?: boolean
 }) {
   if (!tap) return null
   return (
@@ -135,6 +138,7 @@ export function WordPopup({
       label={`Arti ${tap.word}`}
       onClose={onClose}
       finalFocus={finalFocus}
+      moveFocus={moveFocus}
     >
       <WordCard tap={tap} {...card} />
     </ReaderPopup>

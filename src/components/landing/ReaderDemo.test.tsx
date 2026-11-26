@@ -241,24 +241,30 @@ describe("ReaderDemo", () => {
           ? Promise.reject(new Error("chunk"))
           : import("@/components/reader/QuoteCardDialog")
       }
-      vi.spyOn(console, "error").mockImplementation(() => {})
-      render(
-        <ReaderDemo
-          hitTest={() => null}
-          openFirst={false}
-          loadQuoteCard={loadQuoteCard}
-        />
-      )
-      select()
-      fireEvent.click(screen.getByRole("button", { name: "Bagikan" }))
-      expect(
-        await screen.findByText("Kartu kutipan tidak bisa dibuka")
-      ).toBeInTheDocument()
-      select()
-      fireEvent.click(screen.getByRole("button", { name: "Bagikan" }))
-      const card = await screen.findByRole("dialog", { name: "Kartu" })
-      expect(within(card).getByText(QUOTE)).toBeInTheDocument()
-      vi.restoreAllMocks()
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {})
+      try {
+        render(
+          <ReaderDemo
+            hitTest={() => null}
+            openFirst={false}
+            loadQuoteCard={loadQuoteCard}
+          />
+        )
+        select()
+        fireEvent.click(screen.getByRole("button", { name: "Bagikan" }))
+        expect(
+          await screen.findByText("Kartu kutipan tidak bisa dibuka")
+        ).toBeInTheDocument()
+        select()
+        fireEvent.click(screen.getByRole("button", { name: "Bagikan" }))
+        const card = await screen.findByRole("dialog", { name: "Kartu" })
+        expect(within(card).getByText(QUOTE)).toBeInTheDocument()
+        expect(attempts).toBe(2)
+      } finally {
+        consoleError.mockRestore()
+      }
     })
 
     it("opens the quote card of a selection", async () => {

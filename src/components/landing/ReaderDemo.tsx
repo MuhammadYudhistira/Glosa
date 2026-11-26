@@ -103,6 +103,8 @@ export function ReaderDemo({
   const [tap, setTap] = useState<DemoTap | null>(null)
   const [saved, setSaved] = useState<Record<string, Array<string>>>({})
   const [touched, setTouched] = useState(false)
+  // True while the open word is the one that opened by itself: it keeps the focus where it was.
+  const [silent, setSilent] = useState(false)
   // The selection as the menu shows it, and its range as it was when made.
   const [selection, setSelection] = useState<{
     menu: TextSelection
@@ -118,6 +120,9 @@ export function ReaderDemo({
   const noticeCount = useRef(0)
   const say = (text: string) => setNotice({ id: ++noticeCount.current, text })
   const wide = useWideScreen()
+  // The server cannot know the screen, so the phone's hint waits for the browser.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
   const root = useRef<HTMLElement>(null)
   const opened = useRef(false)
 
@@ -133,6 +138,7 @@ export function ReaderDemo({
     const next = demoTapOf(hit, rect)
     if (!next) return
     setTouched(true)
+    setSilent(false)
     setTap(next)
   }, [])
 
@@ -162,6 +168,7 @@ export function ReaderDemo({
         },
         rectOf(range)
       )
+      setSilent(true)
       return
     }
   }, [openFirst, wide, openTap])
@@ -226,6 +233,41 @@ export function ReaderDemo({
       range,
     })
   }
+
+  // Dragging a selection handle on a phone fires no pointer events on the page,
+  // so the range is also refreshed when the selection settles (not while a
+  // mouse is still dragging; its release does it).
+  const onSelectRef = useRef(onSelect)
+  useEffect(() => {
+    onSelectRef.current = onSelect
+  })
+  useEffect(() => {
+    let timer: number | undefined
+    let mouseDown = false
+    const down = (event: PointerEvent) => {
+      if (event.pointerType === "mouse") mouseDown = true
+    }
+    const up = () => {
+      mouseDown = false
+    }
+    const changed = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        if (!mouseDown) onSelectRef.current()
+      }, 250)
+    }
+    document.addEventListener("pointerdown", down)
+    document.addEventListener("pointerup", up)
+    document.addEventListener("pointercancel", up)
+    document.addEventListener("selectionchange", changed)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener("pointerdown", down)
+      document.removeEventListener("pointerup", up)
+      document.removeEventListener("pointercancel", up)
+      document.removeEventListener("selectionchange", changed)
+    }
+  }, [])
 
   function clearSelection() {
     window.getSelection()?.removeAllRanges()
@@ -310,7 +352,7 @@ export function ReaderDemo({
           }
         />
       </div>
-      {!wide && !touched && (
+      {mounted && !wide && !touched && (
         <p className="landing-reader-hint">Ketuk kata mana saja</p>
       )}
       <Nudge words={Object.keys(saved).length} highlights={highlights.length} />
@@ -323,6 +365,7 @@ export function ReaderDemo({
         onRetry={lookup.retry}
         onClose={() => setTap(null)}
         finalFocus={viewportOf}
+        moveFocus={!silent}
       />
       <SelectionMenu
         selection={selection?.menu ?? null}

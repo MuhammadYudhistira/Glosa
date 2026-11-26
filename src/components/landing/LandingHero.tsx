@@ -3,7 +3,7 @@ import type { Ref } from "react"
 import { buttonVariants } from "@/components/ui/button"
 import { Logo } from "@/components/ui/logo"
 import { SITE_TAGLINE } from "@/lib/site"
-import { BookDemo } from "./BookDemo"
+import { ReaderDemo } from "./ReaderDemo"
 
 /** The top bar and the hero over the room (spec landing §3.1–§3.2). */
 export function LandingHero({
@@ -61,7 +61,7 @@ export function LandingHero({
             )}
           </div>
         </div>
-        <BookDemo />
+        <ReaderDemo />
       </div>
     </header>
   )

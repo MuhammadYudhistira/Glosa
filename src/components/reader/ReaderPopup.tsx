@@ -36,12 +36,15 @@ export function ReaderPopup({
   label,
   onClose,
   finalFocus,
+  moveFocus = true,
   children,
 }: {
   rect: WordRect
   label: string
   onClose: () => void
   finalFocus: () => HTMLElement | null
+  /** False: opens without taking the focus (the landing's demo opens by itself). */
+  moveFocus?: boolean
   children: ReactNode
 }) {
   const wide = useWideScreen()
@@ -63,6 +66,7 @@ export function ReaderPopup({
             <Popover.Popup
               aria-label={label}
               className="word-popup"
+              initialFocus={moveFocus}
               finalFocus={finalFocus}
             >
               {children}
