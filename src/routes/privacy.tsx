@@ -80,9 +80,10 @@ function PrivacyPage() {
       <h2>Kamus</h2>
       <p>
         Kata yang kamu ketuk saat membaca dikirim ke server kami untuk dicari
-        artinya, dan tidak dibagikan ke pihak lain. Kata yang belum punya arti
-        dicatat tanpa identitas (hanya katanya, berapa kali dicari, dan kapan
-        terakhir) untuk melengkapi kamus. Arti kata berasal dari{" "}
+        artinya. Kata yang belum punya arti dicatat tanpa identitas apa pun
+        (hanya katanya, berapa kali dicari, dan kapan terakhir) untuk melengkapi
+        kamus; bagaimana daftar itu dipakai dijelaskan di bagian berikut. Arti
+        kata berasal dari{" "}
         <a href="https://en.wiktionary.org/">English Wiktionary</a> lewat
         ekstrak <a href="https://kaikki.org/">kaikki.org</a>, dengan lisensi{" "}
         <a href="https://creativecommons.org/licenses/by-sa/4.0/">
@@ -95,8 +96,10 @@ function PrivacyPage() {
       <p>
         Sebagian arti di kamus Glosa dibuat sekali oleh AI (Claude, buatan
         Anthropic) secara offline, lalu disimpan di kamus kami. Kata yang kamu
-        ketuk saat membaca tidak dikirim ke layanan AI; ia hanya dicari di kamus
-        kami sendiri.
+        ketuk dicari di kamus Glosa sendiri dan tidak dikirim ke layanan AI saat
+        itu. Kata yang belum punya arti dicatat tanpa identitas apa pun, dan
+        daftar kata itu (hanya katanya) sesekali dikirim ke Anthropic untuk
+        melengkapi kamus.
       </p>
       <h2>Halaman depan</h2>
       <p>

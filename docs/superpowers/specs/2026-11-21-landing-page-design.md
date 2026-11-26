@@ -217,7 +217,8 @@ Jawaban akhir ditulis di plan, dan setiap klaimnya harus benar terhadap aplikasi
 ### 6.2 Privasi (`privacy.tsx`), tambahan
 - **Arti buatan AI:**
   - sebagian arti kamus dibuat sekali oleh AI secara offline, lalu disimpan;
-  - kata yang kamu ketuk **tidak** dikirim ke layanan AI.
+  - kata yang kamu ketuk dicari di kamus Glosa sendiri dan tidak dikirim ke layanan AI saat itu;
+  - kata yang belum punya arti dicatat tanpa identitas (hanya katanya), dan daftar kata itu sesekali dikirim ke Anthropic untuk melengkapi kamus.
 - **Landing page:** halaman depan tidak memakai cookie, pelacak, atau analitik.
 - **Hakmu (UU PDP, UU 27/2022):** akses, koreksi, dan hapus data. Caranya lewat Pengaturan (hapus akun) atau email kontak. Kami menanggapi dalam waktu yang wajar.
 - **Anak:** pengguna di bawah 18 tahun memakai Glosa dengan izin orang tua/wali.
