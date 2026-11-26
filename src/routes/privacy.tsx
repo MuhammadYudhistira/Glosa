@@ -9,7 +9,7 @@ export const Route = createFileRoute("/privacy")({
 
 function PrivacyPage() {
   return (
-    <LegalPage title="Kebijakan Privasi" updated="6 November 2026">
+    <LegalPage title="Kebijakan Privasi" updated="26 November 2026">
       <p>
         Glosa menghormati privasimu. Halaman ini menjelaskan data apa yang kami
         kumpulkan, untuk apa, dan apa hakmu sesuai Undang-Undang Pelindungan
@@ -91,6 +91,18 @@ function PrivacyPage() {
         , dan dari <a href="https://wn-msa.sourceforge.net/">WordNet Bahasa</a>,
         dengan lisensi MIT.
       </p>
+      <h2>Arti buatan AI</h2>
+      <p>
+        Sebagian arti di kamus Glosa dibuat sekali oleh AI (Claude, buatan
+        Anthropic) secara offline, lalu disimpan di kamus kami. Kata yang kamu
+        ketuk saat membaca tidak dikirim ke layanan AI; ia hanya dicari di kamus
+        kami sendiri.
+      </p>
+      <h2>Halaman depan</h2>
+      <p>
+        Halaman depan Glosa tidak memakai cookie, pelacak, atau analitik. Contoh
+        buku di sana berjalan di peramban tanpa menghubungi server kami.
+      </p>
 
       <h2>Tempat penyimpanan</h2>
       <p>
@@ -110,6 +122,16 @@ function PrivacyPage() {
           Meminta salinan data atau mengajukan pertanyaan lewat email di bawah.
         </li>
       </ul>
+      <p>
+        Sesuai Undang-Undang Pelindungan Data Pribadi (UU 27/2022), kamu berhak
+        mengakses, memperbaiki, dan menghapus data pribadimu, serta menarik
+        persetujuanmu. Kamu juga bisa menghubungi kami di alamat di bawah. Kami
+        menanggapi permintaan dalam waktu yang wajar.
+      </p>
+      <p>
+        Pengguna di bawah 18 tahun memakai Glosa dengan izin orang tua atau
+        wali.
+      </p>
       <h2>Kontak</h2>
       <p>
         Hubungi kami di{" "}

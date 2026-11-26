@@ -77,3 +77,32 @@ test.describe("with reduced motion", () => {
     expect(transform).toBe("none")
   })
 })
+
+test("the legal pages cover AI meanings, data rights and the law", async ({
+  page,
+}) => {
+  await page.goto("/privacy")
+  await expect(
+    page.getByRole("heading", { name: "Arti buatan AI" })
+  ).toBeVisible()
+  await expect(page.getByText(/tidak dikirim ke layanan AI/)).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Hakmu" })).toBeVisible()
+  await expect(page.getByText(/UU 27\/2022/)).toBeVisible()
+  await expect(
+    page.getByText(/halaman depan Glosa tidak memakai cookie/i)
+  ).toBeVisible()
+  await page.goto("/terms")
+  for (const name of [
+    "Apa adanya",
+    "Batasan tanggung jawab",
+    "Usia",
+    "Kartu kutipan dan sorotan",
+    "Laporan hak cipta",
+    "Penghentian akun",
+    "Hukum yang berlaku",
+  ]) {
+    await expect(
+      page.getByRole("heading", { name: new RegExp(name) })
+    ).toBeVisible()
+  }
+})
