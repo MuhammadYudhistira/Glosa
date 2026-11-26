@@ -27,6 +27,7 @@ export function LandingPage() {
       />
       <LandingHero
         ref={hero}
+        inert={exploring}
         onExplore={() => setExploring(true)}
         exploreRef={exploreButton}
         exploreLabel={`(±${ROOM_DOWNLOAD_MB} MB)`}

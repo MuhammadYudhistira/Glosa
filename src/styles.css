@@ -2825,6 +2825,7 @@
 .landing-explore-note { top: 4.5rem; border: 1px solid rgb(47 224 184 / 0.4); }
 .landing-room-failed { position: fixed; z-index: 3; top: 1rem; }
 .landing-explore-hint { position: absolute; left: 50%; bottom: 5rem; translate: -50% 0; font-size: 0.8rem; opacity: 0.85; }
+/* right: 5rem clears the floating palm button the root layout puts in the corner. */
 .landing-explore-cta { position: absolute; right: 5rem; bottom: 1rem; }
 .landing-only-wide { display: none; }
 @media (min-width: 1024px) { .landing-only-wide { display: inline; } }

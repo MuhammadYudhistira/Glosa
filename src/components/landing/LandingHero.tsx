@@ -8,18 +8,21 @@ import { BookDemo } from "./BookDemo"
 /** The top bar and the hero over the room (spec landing §3.1–§3.2). */
 export function LandingHero({
   ref,
+  inert,
   onExplore,
   exploreRef,
   exploreLabel,
 }: {
   ref?: Ref<HTMLElement>
+  /** While the room is explored, the hero is out of reach (Task 3). */
+  inert?: boolean
   onExplore?: () => void
   exploreRef?: Ref<HTMLButtonElement>
   /** Extra words on phones, e.g. the download size (Task 3). */
   exploreLabel?: string
 }) {
   return (
-    <header ref={ref} className="landing-hero">
+    <header ref={ref} inert={inert || undefined} className="landing-hero">
       <nav className="landing-nav" aria-label="Glosa">
         <Link to="/" className="landing-brand">
           <Logo className="size-7" />

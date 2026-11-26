@@ -6,6 +6,7 @@ import {
   Suspense,
   lazy,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react"
@@ -15,7 +16,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { LANDING_NOTES } from "./landing-hotspots"
 import { readAutoloadEnv, shouldAutoloadRoom } from "./room-autoload"
 
-const Room3D = lazy(() => import("./Room3D"))
+const loadRoom = () => lazy(() => import("./Room3D"))
 
 const FAILED = "Ruang 3D tidak bisa dibuka di perangkat ini."
 
@@ -55,6 +56,12 @@ export function RoomExplorer({
   const [heroVisible, setHeroVisible] = useState(true)
   const [note, setNote] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const [alerting, setAlerting] = useState(false)
+  // React.lazy keeps a rejected import for good: a new component per attempt.
+  const [attempt, setAttempt] = useState(0)
+  const Room3D = useMemo(loadRoom, [attempt])
+  const exploringNow = useRef(exploring)
+  exploringNow.current = exploring
   const [stillOnly, setStillOnly] = useState(false)
   const back = useRef<HTMLButtonElement>(null)
   const wasExploring = useRef(exploring)
@@ -85,6 +92,12 @@ export function RoomExplorer({
   useEffect(() => {
     if (exploring) {
       setNote(null)
+      // A new visit tries the room again, with a fresh import.
+      if (failed) {
+        setFailed(false)
+        setAttempt((n) => n + 1)
+      }
+      setAlerting(false)
       setStillOnly(!detectEnvironment().webgl)
       window.scrollTo({ top: 0 })
       document.documentElement.style.overflow = "hidden"
@@ -107,12 +120,16 @@ export function RoomExplorer({
   const mounted = (ambient || exploring) && !failed
   const fail = () => {
     setFailed(true)
-    onExit()
+    // Behind the hero a failure is silent; only a visit that asked says so.
+    if (exploringNow.current) {
+      setAlerting(true)
+      onExit()
+    }
   }
 
   return (
     <>
-      {failed && (
+      {alerting && (
         <p role="alert" className="landing-room-failed">
           {FAILED}
         </p>

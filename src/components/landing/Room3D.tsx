@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   LobbyScene,
   type LobbySceneHandle,
@@ -25,6 +25,14 @@ export default function Room3D({
   const scene = useRef<LobbySceneHandle>(null)
   const [live, setLive] = useState(false)
 
+  const liveChanged = useCallback(
+    (next: boolean) => {
+      setLive(next)
+      onLive(next)
+    },
+    [onLive]
+  )
+
   useEffect(() => {
     if (interactive || paused || !live) return
     let step = 0
@@ -44,10 +52,7 @@ export default function Room3D({
         paused={paused}
         onActivate={(id) => onNote(id)}
         onTap={(id) => id && onNote(id)}
-        onLiveChange={(next) => {
-          setLive(next)
-          onLive(next)
-        }}
+        onLiveChange={liveChanged}
       />
     </div>
   )
