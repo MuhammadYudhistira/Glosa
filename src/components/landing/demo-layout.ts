@@ -98,7 +98,10 @@ export function pageFromFraction(
   book: Book
 ): number {
   const inChapter = (fraction * book.bookWords) / book.chapterWords
-  return Math.min(pages - 1, Math.max(0, Math.ceil(inChapter * pages) - 1))
+  return Math.min(
+    pages - 1,
+    Math.max(0, Math.ceil(inChapter * pages - 1e-9) - 1)
+  )
 }
 
 /** Minutes left after `page` in the chapter and the book, at `wpm`. */

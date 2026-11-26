@@ -2833,3 +2833,60 @@
 @media (prefers-reduced-motion: reduce) {
   .landing-room-layer, .landing-hero-copy, .landing-book { transition: none; }
 }
+
+/* Landing: the reader demo (spec 2026-11-26). A window with the app's reader
+   bars over a page of the book; only transform and opacity ever animate. */
+.landing-reader { position: relative; width: 100%; }
+.landing-reader-window {
+  position: relative;
+  height: 26rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow: 0 24px 60px -24px rgb(0 0 0 / 0.45);
+  background: var(--color-panel);
+}
+@media (min-width: 1024px) { .landing-reader-window { height: 28rem; } }
+.landing-reader-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: 3.5rem 0;
+  background: var(--demo-bg);
+  color: var(--demo-text);
+  font-family: var(--demo-font);
+  font-size: var(--demo-font-size);
+  line-height: var(--demo-line-height);
+  text-align: var(--demo-align);
+  hyphens: var(--demo-hyphens);
+  outline-offset: -2px;
+  cursor: pointer;
+}
+.landing-reader-viewport[data-flow="scrolled"] { overflow-y: auto; }
+.landing-reader-page { margin-inline: var(--demo-gap); }
+.landing-reader-page p { margin: 0 0 0.9em; }
+.landing-reader-viewport[data-flow="paginated"] .landing-reader-page {
+  height: 100%;
+  column-width: var(--demo-col, 20rem);
+  column-gap: calc(2 * var(--demo-m, var(--demo-gap)));
+  column-fill: auto;
+  transform: translateX(calc(-1 * var(--demo-page, 0) * var(--demo-step, 100%)));
+  transition: transform 0.3s cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+.landing-mark-saved { text-decoration: underline dotted 2px var(--demo-link); text-underline-offset: 3px; }
+.landing-mark-active { background: var(--demo-mark); }
+.landing-mark-highlight { color: inherit; }
+.landing-mark-highlight.landing-mark-yellow { background: color-mix(in srgb, #f5d000 35%, transparent); }
+.landing-mark-highlight.landing-mark-green { background: color-mix(in srgb, #3ccf6e 35%, transparent); }
+.landing-mark-highlight.landing-mark-blue { background: color-mix(in srgb, #4aa3ff 35%, transparent); }
+.landing-mark-highlight.landing-mark-pink { background: color-mix(in srgb, #ff6fae 35%, transparent); }
+.landing-reader-hint, .landing-reader-nudge {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.landing-reader-nudge a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .landing-reader-viewport[data-flow="paginated"] .landing-reader-page { transition: none; }
+}

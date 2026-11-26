@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { DEFAULT_READER_SETTINGS, THEME_COLORS } from "@/lib/reader-settings"
+import { BOOK_WORDS, CHAPTER_WORDS } from "./demo-text"
 import {
   demoLocation,
   demoTimeLeft,
@@ -66,6 +67,15 @@ describe("pages", () => {
     expect(
       pageFromFraction(0.5, 4, { chapterWords: 1000, bookWords: 100000 })
     ).toBe(3)
+  })
+  it("returns every page's own number for its footer fraction", () => {
+    const real = { chapterWords: CHAPTER_WORDS, bookWords: BOOK_WORDS }
+    for (let pages = 1; pages <= 8; pages += 1) {
+      for (let page = 0; page < pages; page += 1) {
+        const { fraction } = demoLocation(page, pages, real)
+        expect(pageFromFraction(fraction, pages, real)).toBe(page)
+      }
+    }
   })
   it("says the minutes left in the chapter and the book", () => {
     expect(
