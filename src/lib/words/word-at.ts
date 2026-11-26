@@ -1,5 +1,5 @@
-import { isLookupWord, normalizeWord } from "./normalize"
-import { MAX_SENTENCE_LENGTH } from "./types"
+import { isLookupWord, normalizeWord } from "./normalize.ts"
+import { MAX_SENTENCE_LENGTH } from "./types.ts"
 
 /** Letters, marks and digits, with apostrophes and hyphens inside a word. */
 const WORD_CHAR = /[\p{L}\p{M}\p{N}'’-]/u
