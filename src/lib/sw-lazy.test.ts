@@ -84,6 +84,12 @@ describe("pickLazy", () => {
     expect(pickLazy(m, FILES)).not.toContain("assets/three-1.js")
   })
 
+  it("keeps CSS that a chunk kept in the precache also lists", () => {
+    const m = manifest()
+    m["shared.ts"].css = ["assets/room-1.css"]
+    expect(pickLazy(m, FILES)).not.toContain("assets/room-1.css")
+  })
+
   it("throws when a 3D entry is missing from the manifest", () => {
     const m = manifest()
     delete m[STAGE]

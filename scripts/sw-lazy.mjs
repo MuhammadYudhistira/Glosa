@@ -45,12 +45,17 @@ export function pickLazy(manifest, files) {
   )
   const kept = staticClosure(manifest, otherRoots)
 
+  // CSS a kept chunk lists stays in the precache, even if a lazy chunk lists it too.
+  const keptCss = new Set()
+  for (const key of kept)
+    for (const css of manifest[key]?.css ?? []) keptCss.add(css)
+
   const lazy = new Set()
   for (const key of staticClosure(manifest, LAZY_ENTRIES)) {
     if (kept.has(key)) continue
     const chunk = manifest[key]
     if (chunk.file) lazy.add(chunk.file)
-    for (const css of chunk.css ?? []) lazy.add(css)
+    for (const css of chunk.css ?? []) if (!keptCss.has(css)) lazy.add(css)
   }
   for (const file of files) if (file.endsWith(".glb")) lazy.add(file)
   return files.filter((file) => lazy.has(file))

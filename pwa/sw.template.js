@@ -73,7 +73,13 @@ async function lazyFirst(request, key) {
   const cached = await cache.match(key)
   if (cached) return cached
   const response = await fetch(request)
-  if (response.ok) await cache.put(key, response.clone())
+  if (response.ok) {
+    try {
+      await cache.put(key, response.clone())
+    } catch {
+      // A full quota or a partial (206) response must not fail a good fetch.
+    }
+  }
   return response
 }
 
