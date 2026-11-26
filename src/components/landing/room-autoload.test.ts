@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest"
-import { shouldAutoloadRoom } from "./room-autoload"
+import { describe, expect, it, vi } from "vitest"
+import { readAutoloadEnv, shouldAutoloadRoom } from "./room-autoload"
 
 const desk = {
   wide: true,
@@ -19,5 +19,18 @@ describe("shouldAutoloadRoom", () => {
     expect(shouldAutoloadRoom({ ...desk, reducedMotion: true })).toBe(false)
     expect(shouldAutoloadRoom({ ...desk, saveData: true })).toBe(false)
     expect(shouldAutoloadRoom({ ...desk, quality: "diam" })).toBe(false)
+  })
+})
+
+describe("readAutoloadEnv", () => {
+  it("does not probe WebGL on a phone", () => {
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockReturnValue(null)
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false })
+    const env = readAutoloadEnv()
+    expect(shouldAutoloadRoom(env)).toBe(false)
+    expect(getContext).not.toHaveBeenCalled()
+    getContext.mockRestore()
   })
 })

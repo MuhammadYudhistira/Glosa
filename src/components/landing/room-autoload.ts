@@ -23,16 +23,22 @@ export function shouldAutoloadRoom(env: AutoloadEnv): boolean {
 }
 
 export function readAutoloadEnv(): AutoloadEnv {
-  const environment = detectEnvironment()
   const connection = (
     navigator as Navigator & { connection?: { saveData?: boolean } }
   ).connection
+  const wide =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia(WIDE_QUERY).matches
+  const saveData = connection?.saveData === true
+  // The WebGL probe is not free: skip it where the answer is already "no".
+  if (!wide || saveData) {
+    return { wide, reducedMotion: false, saveData, quality: "diam" }
+  }
+  const environment = detectEnvironment()
   return {
-    wide:
-      typeof window.matchMedia === "function" &&
-      window.matchMedia(WIDE_QUERY).matches,
+    wide,
     reducedMotion: environment.reducedMotion,
-    saveData: connection?.saveData === true,
+    saveData,
     quality: initialQuality(environment),
   }
 }
