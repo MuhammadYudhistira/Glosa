@@ -26,3 +26,54 @@ test("the footer opens the legal pages", async ({ page }) => {
   await page.getByRole("link", { name: "Ketentuan" }).click()
   await expect(page).toHaveURL(/\/terms$/)
 })
+
+// The dev server also answers "?import" stubs for models (a tiny module that
+// exports the URL); the models themselves are what must not be fetched.
+const ROOM_FILES = /\.glb(\?(?!import)|$)|\/scene\/stage|\/landing\/Room3D/
+
+test("a phone loads the 3D room only when asked", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "phones wait for the button")
+  const requested: Array<string> = []
+  page.on("request", (request) => requested.push(request.url()))
+  await page.goto("/")
+  await hydrated(page)
+  // A fixed wait on purpose: the check is that nothing is requested after the
+  // idle decision (3 s), and no event marks that moment.
+  await page.waitForTimeout(3500)
+  expect(requested.filter((url) => ROOM_FILES.test(url))).toEqual([])
+  const explore = page.getByRole("button", { name: /Jelajahi ruang baca/ })
+  await explore.click()
+  await expect(
+    page.getByRole("region", { name: "Ruang baca 3D, bisa diputar" })
+  ).toBeVisible()
+  await expect
+    .poll(() => requested.some((url) => /\/landing\/Room3D/.test(url)))
+    .toBe(true)
+  await page.getByRole("button", { name: /Kembali/ }).click()
+  await expect(
+    page.getByRole("region", { name: "Ruang baca 3D, bisa diputar" })
+  ).toBeHidden()
+  await expect(explore).toBeFocused()
+})
+
+test.describe("with reduced motion", () => {
+  test.use({ reducedMotion: "reduce", viewport: { width: 1280, height: 800 } })
+
+  test("the book stays flat and the room waits", async ({ page, isMobile }) => {
+    test.skip(isMobile, "the 3D book is for wide screens")
+    const requested: Array<string> = []
+    page.on("request", (request) => requested.push(request.url()))
+    await page.goto("/")
+    await hydrated(page)
+    // A fixed wait on purpose, as above: the absence of requests is the test.
+    await page.waitForTimeout(3500)
+    expect(requested.filter((url) => ROOM_FILES.test(url))).toEqual([])
+    const transform = await page
+      .locator(".landing-book-body")
+      .evaluate((el) => getComputedStyle(el).transform)
+    expect(transform).toBe("none")
+  })
+})

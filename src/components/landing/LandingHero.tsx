@@ -7,17 +7,19 @@ import { BookDemo } from "./BookDemo"
 
 /** The top bar and the hero over the room (spec landing §3.1–§3.2). */
 export function LandingHero({
+  ref,
   onExplore,
   exploreRef,
   exploreLabel,
 }: {
+  ref?: Ref<HTMLElement>
   onExplore?: () => void
   exploreRef?: Ref<HTMLButtonElement>
   /** Extra words on phones, e.g. the download size (Task 3). */
   exploreLabel?: string
 }) {
   return (
-    <header className="landing-hero">
+    <header ref={ref} className="landing-hero">
       <nav className="landing-nav" aria-label="Glosa">
         <Link to="/" className="landing-brand">
           <Logo className="size-7" />

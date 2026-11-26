@@ -2789,3 +2789,45 @@
   .landing-features { grid-template-columns: repeat(3, 1fr); }
   .landing-only-phone { display: none; }
 }
+
+/* The room on the landing page (spec landing §3.4). Fixed behind the hero,
+   above the still backdrop; it fades in once live. */
+.landing-room-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 0.4s cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+.landing-room-layer[data-live] { opacity: 1; }
+.landing-room-layer:not([data-exploring]) { pointer-events: none; }
+.landing-room, .landing-room > * { position: absolute; inset: 0; }
+/* Behind the hero the room is only a picture: its camera control waits for explore mode. */
+.landing-room-layer:not([data-exploring]) .lobby-overlay { visibility: hidden; }
+/* The book slides out sideways in explore mode; that must not widen the phone viewport. */
+.landing { overflow-x: clip; }
+.landing-hero-copy, .landing-book { transition: opacity 0.5s, transform 0.6s cubic-bezier(0.22, 0.8, 0.24, 1); }
+.landing[data-exploring] .landing-hero { pointer-events: none; }
+.landing[data-exploring] .landing-hero-copy { opacity: 0; transform: translateX(-40px); pointer-events: none; }
+.landing[data-exploring] .landing-book { opacity: 0; transform: translateX(80px); pointer-events: none; }
+.landing[data-exploring] .landing-main,
+.landing[data-exploring] .landing-closing,
+.landing[data-exploring] .landing-footer { visibility: hidden; }
+.landing-explore { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+.landing-explore > * { pointer-events: auto; }
+.landing-explore-back { position: absolute; left: 1rem; top: 1rem; }
+.landing-explore-loading, .landing-explore-note, .landing-room-failed {
+  position: absolute; left: 50%; translate: -50% 0;
+  border-radius: 999px; padding: 0.4rem 0.9rem;
+  background: rgb(11 21 24 / 0.88); font-size: 0.85rem;
+}
+.landing-explore-loading { top: 45%; }
+.landing-explore-note { top: 4.5rem; border: 1px solid rgb(47 224 184 / 0.4); }
+.landing-room-failed { position: fixed; z-index: 3; top: 1rem; }
+.landing-explore-hint { position: absolute; left: 50%; bottom: 5rem; translate: -50% 0; font-size: 0.8rem; opacity: 0.85; }
+.landing-explore-cta { position: absolute; right: 5rem; bottom: 1rem; }
+.landing-only-wide { display: none; }
+@media (min-width: 1024px) { .landing-only-wide { display: inline; } }
+@media (prefers-reduced-motion: reduce) {
+  .landing-room-layer, .landing-hero-copy, .landing-book { transition: none; }
+}
