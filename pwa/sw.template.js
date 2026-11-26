@@ -4,12 +4,16 @@
 
 const VERSION = "__GLOSA_VERSION__"
 const PRECACHE = __GLOSA_PRECACHE__
+// The 3D room (three.js, its chunks, the models): not downloaded with the
+// worker, cached the first time the page asks for it.
+const LAZY = __GLOSA_LAZY__
 
 const APP_CACHE = `glosa-app-${VERSION}`
 // Same name as COVER_CACHE in src/lib/local/keys.ts (cleared on sign-out).
 const COVER_CACHE = "glosa-covers"
 const SHELL = "/_shell.html"
 const PRECACHED = new Set(PRECACHE)
+const LAZY_FILES = new Set(LAZY)
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -63,6 +67,16 @@ async function cacheFirst(cacheName, key, request) {
   return response
 }
 
+/** Cache-first in the versioned cache; only a good response is kept. */
+async function lazyFirst(request, key) {
+  const cache = await caches.open(APP_CACHE)
+  const cached = await cache.match(key)
+  if (cached) return cached
+  const response = await fetch(request)
+  if (response.ok) await cache.put(key, response.clone())
+  return response
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event
   if (request.method !== "GET") return
@@ -87,6 +101,11 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       cacheFirst(COVER_CACHE, new Request(url.origin + url.pathname), request)
     )
+    return
+  }
+
+  if (url.origin === self.location.origin && LAZY_FILES.has(url.pathname)) {
+    event.respondWith(lazyFirst(request, url.pathname))
     return
   }
 

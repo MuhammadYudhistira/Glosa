@@ -44,7 +44,7 @@ export default defineConfig(({ command, mode }) => {
     assetsInclude: [/\.glb(\?.*)?$/],
     // Maps for Sentry only: no sourceMappingURL in the files; the image build
     // uploads them, then deletes them (spec 1E §5).
-    build: { sourcemap: "hidden" },
+    build: { sourcemap: "hidden", manifest: true },
     // The shell prerender fetches the preview server at 127.0.0.1; in Docker,
     // "localhost" resolves to ::1 first and the server would listen there.
     preview: { host: "127.0.0.1" },
