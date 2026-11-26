@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import type { WordHit } from "@/lib/words/word-at"
 import type { LookupResult } from "@/lib/words/types"
@@ -7,6 +7,14 @@ import { ReaderDemo } from "./ReaderDemo"
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
     <a href={to}>{children}</a>
+  ),
+}))
+
+vi.mock("@/components/reader/QuoteCardDialog", () => ({
+  QuoteCardDialog: ({ quote }: { quote: string }) => (
+    <p role="dialog" aria-label="Kartu">
+      {quote}
+    </p>
   ),
 }))
 
@@ -147,5 +155,94 @@ describe("ReaderDemo", () => {
     expect(region.querySelector(".landing-mark-saved")).not.toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Tersimpan" }))
     expect(region.querySelector(".landing-mark-saved")).toBeNull()
+  })
+
+  describe("selections", () => {
+    const QUOTE = "It is a truth"
+
+    /** Selects the start of the first paragraph and lets the page notice it. */
+    function select() {
+      const page = screen.getByRole("region", { name: "Contoh halaman baca" })
+      const text = page.querySelector("p[data-paragraph='0']")!.firstChild!
+      const range = document.createRange()
+      range.setStart(text, 0)
+      range.setEnd(text, QUOTE.length)
+      const selection = window.getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(range)
+      fireEvent.pointerUp(page)
+      return page
+    }
+
+    function highlight() {
+      const page = select()
+      fireEvent.click(screen.getByRole("button", { name: "Highlight" }))
+      return page
+    }
+
+    function renderDemo() {
+      return render(<ReaderDemo hitTest={() => null} openFirst={false} />)
+    }
+
+    it("highlights a selection, opens it by tap and deletes it", () => {
+      renderDemo()
+      const page = highlight()
+      expect(page.querySelector("[data-highlight]")).toHaveTextContent(QUOTE)
+      expect(screen.getByText(/1 sorotan/)).toBeInTheDocument()
+      fireEvent.click(page.querySelector("[data-highlight]")!)
+      fireEvent.click(screen.getByRole("button", { name: "Hapus" }))
+      expect(page.querySelector("[data-highlight]")).toBeNull()
+    })
+
+    it("changes the colour of a highlight", () => {
+      renderDemo()
+      const page = highlight()
+      fireEvent.click(page.querySelector("[data-highlight]")!)
+      fireEvent.click(screen.getByRole("button", { name: "Hijau" }))
+      expect(page.querySelector(".landing-mark-green")).not.toBeNull()
+    })
+
+    it("keeps a note on the highlight", () => {
+      renderDemo()
+      const page = select()
+      fireEvent.click(screen.getByRole("button", { name: "Catatan" }))
+      fireEvent.change(screen.getByRole("textbox", { name: "Isi catatan" }), {
+        target: { value: "penting" },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "Selesai" }))
+      fireEvent.click(page.querySelector("[data-highlight]")!)
+      expect(screen.getByText("penting")).toBeInTheDocument()
+    })
+
+    it("says so when the text cannot be copied", async () => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: () => Promise.reject(new Error("no")) },
+      })
+      renderDemo()
+      select()
+      fireEvent.click(screen.getByRole("button", { name: "Salin" }))
+      expect(await screen.findByText("Tidak bisa menyalin")).toBeInTheDocument()
+    })
+
+    it("opens the quote card of a selection", async () => {
+      renderDemo()
+      select()
+      fireEvent.click(screen.getByRole("button", { name: "Bagikan" }))
+      const card = await screen.findByRole("dialog", { name: "Kartu" })
+      expect(within(card).getByText(QUOTE)).toBeInTheDocument()
+    })
+
+    it("changes the look from the settings", () => {
+      renderDemo()
+      fireEvent.click(screen.getByRole("button", { name: "Tampilan" }))
+      fireEvent.click(screen.getByRole("radio", { name: "Gelap" }))
+      expect(
+        screen.getByRole("region", {
+          name: "Contoh halaman baca",
+          hidden: true,
+        })
+      ).toHaveAttribute("data-theme", "dark")
+    })
   })
 })

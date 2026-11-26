@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import type { LookupOutcome } from "@/lib/words/lookup"
 import type { WordLookupState } from "@/components/reader/useWordLookup"
 import { type Glosses, loadGlosses } from "./demo-glosses-loader"
 import { glossKey } from "./demo-words"
@@ -42,4 +43,23 @@ export function useDemoLookup(
     state: current ?? { kind: "loading", slow: false },
     retry: () => setAttempt((count) => count + 1),
   }
+}
+
+/** One lookup for the quote card, which asks for words by itself. */
+export function demoLookupOnce(word: string): Promise<LookupOutcome> {
+  return loadGlosses().then(
+    (all): LookupOutcome => {
+      const glosses: Partial<Glosses> = all
+      return {
+        kind: "result",
+        result: glosses[word] ?? {
+          word,
+          entries: [],
+          phrases: [],
+          version: null,
+        },
+      }
+    },
+    (): LookupOutcome => ({ kind: "failed" })
+  )
 }

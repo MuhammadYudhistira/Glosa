@@ -1,4 +1,14 @@
 import type { WordRect } from "@/components/reader/ReaderPopup"
+import type { Annotation, HighlightColor } from "@/lib/annotations/types"
+import type { Decoration } from "./demo-layout"
+
+export type DemoHighlight = {
+  id: string
+  color: HighlightColor
+  note: string
+  text: string
+  parts: Array<{ paragraph: number; start: number; end: number }>
+}
 
 /** Where `offset` in `node` is, counted in characters from the start of `paragraph`. */
 export function offsetIn(
@@ -23,5 +33,72 @@ export function rectOf(target: Range | Element): WordRect {
     top: box?.top ?? 0,
     width: box?.width ?? 0,
     height: box?.height ?? 0,
+  }
+}
+
+/** The last line of a range, for a menu; empty where the DOM cannot measure (jsdom). */
+export function endRectOf(range: Range): WordRect {
+  const lines =
+    typeof range.getClientRects === "function"
+      ? Array.from(range.getClientRects())
+      : []
+  const last = lines.at(-1)
+  return last
+    ? { left: last.left, top: last.top, width: last.width, height: last.height }
+    : rectOf(range)
+}
+
+/** A selection as a part per paragraph it touches. */
+export function partsOfRange(
+  paragraphs: ReadonlyArray<Element>,
+  range: Range
+): DemoHighlight["parts"] {
+  const parts: DemoHighlight["parts"] = []
+  for (const p of paragraphs) {
+    if (!range.intersectsNode(p)) continue
+    const index = Number((p as HTMLElement).dataset.paragraph)
+    const length = p.textContent.length
+    const start = p.contains(range.startContainer)
+      ? offsetIn(p, range.startContainer, range.startOffset)
+      : 0
+    const end = p.contains(range.endContainer)
+      ? offsetIn(p, range.endContainer, range.endOffset)
+      : length
+    if (end > start) parts.push({ paragraph: index, start, end })
+  }
+  return parts
+}
+
+export function highlightDecorations(
+  highlights: ReadonlyArray<DemoHighlight>,
+  paragraph: number
+): Array<Decoration> {
+  return highlights.flatMap((h) =>
+    h.parts
+      .filter((part) => part.paragraph === paragraph)
+      .map((part) => ({
+        start: part.start,
+        end: part.end,
+        kind: "highlight" as const,
+        id: h.id,
+        color: h.color,
+      }))
+  )
+}
+
+/** A demo highlight in the shape the reader's popups take. */
+export function asAnnotation(h: DemoHighlight): Annotation {
+  const now = new Date(0).toISOString()
+  return {
+    id: h.id,
+    bookId: "demo",
+    kind: "highlight",
+    cfi: h.id,
+    color: h.color,
+    note: h.note,
+    excerpt: h.text,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
   }
 }

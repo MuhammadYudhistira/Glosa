@@ -2891,3 +2891,17 @@
 @media (prefers-reduced-motion: reduce) {
   .landing-reader-viewport[data-flow="paginated"] .landing-reader-page { transition: none; }
 }
+.landing-reader-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 0.75rem;
+  translate: -50% 0;
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  background: var(--color-panel);
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  animation: landing-reader-notice-in 0.25s cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+@keyframes landing-reader-notice-in { from { opacity: 0; transform: translateY(0.5rem); } }
+@media (prefers-reduced-motion: reduce) { .landing-reader-notice { animation: none; } }

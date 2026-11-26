@@ -17,6 +17,7 @@ const SKIP = [
   /^sw\.js$/,
   /^robots\.txt$/,
   /^og-landing\.jpg$/,
+  /^landing\/pride-and-prejudice-cover\.jpg$/,
   /\.xml$/,
   /(^|\/)LICENSE\.md$/,
 ]
