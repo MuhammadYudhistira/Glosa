@@ -52,6 +52,19 @@ describe("browser Sentry", () => {
     )
   })
 
+  it("drops the session ping from the default integrations", async () => {
+    startBrowserSentry(config)
+    await vi.waitFor(() => expect(sentry.init).toHaveBeenCalledTimes(1))
+    const { integrations } = sentry.init.mock.calls[0][0]
+    const kept = integrations([
+      { name: "BrowserSession" },
+      { name: "GlobalHandlers" },
+    ])
+    expect(kept.map((i: { name: string }) => i.name)).toEqual([
+      "GlobalHandlers",
+    ])
+  })
+
   it("reports errors and tags only the member id", async () => {
     startBrowserSentry(config)
     const error = new Error("boom")

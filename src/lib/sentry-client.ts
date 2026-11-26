@@ -17,6 +17,9 @@ export function startBrowserSentry(config: SentryConfig | null): void {
         release: config.release,
         dataCollection: SENTRY_DATA_COLLECTION,
         tracesSampleRate: 0,
+        // No release-health ping on every page load: only real errors are sent.
+        integrations: (defaults) =>
+          defaults.filter((i) => i.name !== "BrowserSession"),
         // Losing the connection is expected in an offline-first app.
         ignoreErrors: [...NETWORK_ERROR_MESSAGES],
       })
