@@ -100,8 +100,10 @@ function PrivacyPage() {
       </p>
       <h2>Halaman depan</h2>
       <p>
-        Halaman depan Glosa tidak memakai cookie, pelacak, atau analitik. Contoh
-        buku di sana berjalan di peramban tanpa menghubungi server kami.
+        Halaman depan Glosa tidak memakai cookie atau analitik. Contoh buku di
+        sana berjalan di peramban tanpa mengirim data bacaanmu ke server kami.
+        Jika terjadi error, laporan teknis tanpa data pribadi dapat dikirim ke
+        Sentry.
       </p>
 
       <h2>Tempat penyimpanan</h2>
