@@ -1,6 +1,6 @@
 import type { WordRect } from "@/components/reader/ReaderPopup"
 import type { WordTap } from "@/components/reader/WordPopup"
-import type { WordHit } from "@/lib/words/word-at"
+import { type WordHit, wordBounds } from "@/lib/words/word-at"
 import type { Annotation, HighlightColor } from "@/lib/annotations/types"
 import type { Decoration } from "./demo-layout"
 
@@ -38,7 +38,10 @@ export function rectOf(target: Range | Element): WordRect {
   }
 }
 
-/** The last line of a range, for a menu; empty where the DOM cannot measure (jsdom). */
+/**
+ * The last line of a range, for a menu; empty where the DOM cannot measure.
+ * Like `endRect` in lib/annotations/selection, but jsdom has no getClientRects.
+ */
 export function endRectOf(range: Range): WordRect {
   const lines =
     typeof range.getClientRects === "function"
@@ -69,6 +72,22 @@ export function partsOfRange(
     if (end > start) parts.push({ paragraph: index, start, end })
   }
   return parts
+}
+
+/**
+ * A part widened to whole words: a highlight that ends inside a word would cut
+ * it in two spans, and a tap on either half would look up only that half.
+ */
+export function snapToWords(
+  text: string,
+  part: { start: number; end: number }
+): { start: number; end: number } {
+  let { start, end } = part
+  const first = wordBounds(text, start)
+  if (first && first.start < start && start < first.end) start = first.start
+  const last = end > 0 ? wordBounds(text, end - 1) : null
+  if (last && last.start < end && end < last.end) end = last.end
+  return { start, end }
 }
 
 export function highlightDecorations(

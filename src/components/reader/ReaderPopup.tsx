@@ -43,7 +43,10 @@ export function ReaderPopup({
   label: string
   onClose: () => void
   finalFocus: () => HTMLElement | null
-  /** False: opens without taking the focus (the landing's demo opens by itself). */
+  /**
+   * False: opens without taking the focus (the landing's demo opens by
+   * itself). Only on wide screens; the phone sheet always takes it.
+   */
   moveFocus?: boolean
   children: ReactNode
 }) {
@@ -66,7 +69,7 @@ export function ReaderPopup({
             <Popover.Popup
               aria-label={label}
               className="word-popup"
-              initialFocus={moveFocus}
+              initialFocus={moveFocus ? undefined : false}
               finalFocus={finalFocus}
             >
               {children}

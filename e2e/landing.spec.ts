@@ -1,5 +1,11 @@
+import { readFileSync } from "node:fs"
 import { type Page, chromium, devices, expect, test } from "@playwright/test"
 import { hydrated } from "./helpers/members"
+
+/** The demo's dictionary, read as the page reads it. */
+const GLOSSES = JSON.parse(
+  readFileSync("src/components/landing/landing-glosses.json", "utf8")
+) as Record<string, { entries: Array<{ meanings: Array<string> }> }>
 
 const REGION = "Contoh halaman baca"
 
@@ -38,6 +44,18 @@ async function selectWords(page: Page, text: string) {
   await page.mouse.down()
   await page.mouse.move((rect.left + rect.right) / 2, y, { steps: 4 })
   await page.mouse.move(rect.right - 1, y, { steps: 4 })
+  await page.mouse.up()
+}
+
+/** Drags from the start of one word to the end of another, as a mouse does. */
+async function dragBetween(page: Page, from: string, to: string) {
+  const start = await textRect(page, from)
+  const end = await textRect(page, to)
+  await page.mouse.move(start.left + 1, (start.top + start.bottom) / 2)
+  await page.mouse.down()
+  await page.mouse.move(end.right - 1, (end.top + end.bottom) / 2, {
+    steps: 8,
+  })
   await page.mouse.up()
 }
 
@@ -189,6 +207,79 @@ test.describe("the reader demo", () => {
       page.getByRole("dialog", { name: "Bagikan kutipan" })
     ).toBeVisible()
     expect(calls).toEqual([])
+  })
+
+  test("a selection made beside the open word stays a selection", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "the mouse drag is for wide screens")
+    await page.goto("/")
+    await hydrated(page)
+    // The first word's popup stays open on purpose: closing it used to
+    // rewrite the paragraph and turn the release into a word tap.
+    await expect(page.getByRole("dialog")).toContainText("acknowledged")
+    await dragBetween(page, "single", "possession")
+    await expect(page.getByRole("button", { name: "Highlight" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Simpan" })).toHaveCount(0)
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+      "single man in possession"
+    )
+  })
+
+  test("the quote card gives the meaning of a saved word", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "the mouse drag is for wide screens")
+    const meaning =
+      GLOSSES["truth universally acknowledged"].entries[0].meanings[0]
+    await page.goto("/")
+    await hydrated(page)
+    await page.keyboard.press("Escape")
+    await tapWord(page, "truth")
+    const popup = page.getByRole("dialog")
+    await expect(popup).toContainText(meaning)
+    await popup.getByRole("button", { name: "Simpan" }).click()
+    await page.keyboard.press("Escape")
+    await expect(popup).toBeHidden()
+    // The saved word is its own span now, so drag from word to word.
+    await dragBetween(page, "truth", "universally")
+    await page.getByRole("button", { name: "Bagikan" }).click()
+    const card = page.getByRole("dialog", { name: "Bagikan kutipan" })
+    await expect(card.getByRole("img")).toHaveAccessibleName(
+      new RegExp(meaning)
+    )
+  })
+
+  test("a popup closes when the landing scrolls", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "phone sheets are not beside a word")
+    await page.goto("/")
+    await hydrated(page)
+    const popup = page.getByRole("dialog")
+    await expect(popup).toContainText("acknowledged")
+    await page.evaluate(() => window.scrollBy(0, 600))
+    await expect(popup).toBeHidden()
+  })
+
+  test("a phone fetches the dictionary after the page shows, before a tap", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, "phones have no word open at first")
+    const glosses: Array<string> = []
+    page.on("request", (request) => {
+      if (/landing-glosses/.test(request.url())) glosses.push(request.url())
+    })
+    await page.goto("/", { waitUntil: "domcontentloaded" })
+    expect(glosses).toEqual([])
+    await hydrated(page)
+    await expect
+      .poll(() => glosses.length, { timeout: 8000 })
+      .toBeGreaterThan(0)
   })
 
   test("the page turns with the arrow key", async ({ page, isMobile }) => {

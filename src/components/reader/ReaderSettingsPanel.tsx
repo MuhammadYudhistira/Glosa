@@ -43,7 +43,7 @@ export function ReaderSettingsPanel({
   onOpenChange: (open: boolean) => void
   settings: ReaderSettings
   onChange: (patch: Partial<ReaderSettings>) => void
-  /** The landing's preview: only Tampilan works, with a single page. */
+  /** Offer the two-page choice; the landing's preview turns it off. */
   allowSpread?: boolean
 }) {
   const wide = useWideScreen()

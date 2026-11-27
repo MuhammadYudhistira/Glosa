@@ -34,6 +34,8 @@ type Props = {
   onTapWord: (hit: WordHit, rect: WordRect) => void
   onTapHighlight: (id: string, hit: WordHit | null, rect: WordRect) => void
   onSelect: () => void
+  /** A mouse press in the page, before the browser starts a selection. */
+  onMouseDown?: () => void
   /** For tests: jsdom has no caret from a point. */
   hitTest?: (doc: Document, x: number, y: number) => WordHit | null
 }
@@ -60,6 +62,18 @@ function classOf(marks: ReadonlyArray<Decoration>): string | undefined {
   return names.length > 0 ? names.join(" ") : undefined
 }
 
+/** How far a press may move and still be a tap, in CSS pixels. */
+const TAP_SLOP = 4
+
+/** Whether a press that started at `from` and ended at (x, y) moved like a drag. */
+export function isDrag(
+  from: { x: number; y: number } | null,
+  x: number,
+  y: number
+): boolean {
+  return from !== null && Math.hypot(x - from.x, y - from.y) > TAP_SLOP
+}
+
 /** The reading page of the landing's demo: the book's text laid out as the reader does. */
 export function DemoPage({
   paragraphs,
@@ -71,12 +85,16 @@ export function DemoPage({
   onTapWord,
   onTapHighlight,
   onSelect,
+  onMouseDown,
   hitTest = wordAt,
 }: Props) {
   const viewport = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const swipe = useRef<{ x: number; y: number } | null>(null)
   const swiped = useRef(false)
+  // Where the press started, and whether it became a drag: a drag never taps.
+  const press = useRef<{ x: number; y: number } | null>(null)
+  const dragged = useRef(false)
   const paginated = settings.flow === "paginated"
   const face = READER_FONT_FILES[settings.font]
 
@@ -132,6 +150,10 @@ export function DemoPage({
       swiped.current = false
       return
     }
+    if (dragged.current) {
+      dragged.current = false
+      return
+    }
     if (window.getSelection()?.isCollapsed === false) return
     const { clientX: x, clientY: y } = event
     const target = event.target as Element
@@ -158,6 +180,9 @@ export function DemoPage({
 
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     swiped.current = false
+    dragged.current = false
+    press.current = { x: event.clientX, y: event.clientY }
+    if (event.pointerType === "mouse") onMouseDown?.()
     // A mouse drag selects text; only a finger or a pen swipes.
     swipe.current =
       event.pointerType === "mouse"
@@ -166,6 +191,12 @@ export function DemoPage({
   }
 
   function pointerUp(event: PointerEvent<HTMLDivElement>) {
+    const from = press.current
+    press.current = null
+    // The selection is read here: a re-render before the click can collapse it.
+    dragged.current =
+      isDrag(from, event.clientX, event.clientY) ||
+      window.getSelection()?.isCollapsed === false
     const start = swipe.current
     swipe.current = null
     if (start && paginated) {
@@ -202,6 +233,7 @@ export function DemoPage({
       onPointerUp={pointerUp}
       onPointerCancel={() => {
         swipe.current = null
+        press.current = null
       }}
       onKeyDown={(event) => {
         // A scrolled page keeps the browser's own scrolling keys.

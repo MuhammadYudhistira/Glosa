@@ -4,6 +4,7 @@ import {
   highlightDecorations,
   offsetIn,
   partsOfRange,
+  snapToWords,
 } from "./demo-highlights"
 
 function paragraphs(...texts: Array<string>) {
@@ -63,6 +64,30 @@ describe("demo highlights", () => {
       note: "catatan",
       excerpt: "truth",
       deletedAt: null,
+    })
+  })
+})
+
+describe("snapToWords", () => {
+  const text = "It is a truth universally acknowledged"
+  it("widens a part that starts or ends inside a word", () => {
+    // "It is a t|ru|th"
+    expect(snapToWords(text, { start: 9, end: 11 })).toEqual({
+      start: 8,
+      end: 13,
+    })
+  })
+  it("keeps a part that already holds whole words", () => {
+    expect(snapToWords(text, { start: 8, end: 13 })).toEqual({
+      start: 8,
+      end: 13,
+    })
+  })
+  it("does not reach into the word before a space or after one", () => {
+    // " truth " with its spaces: the words beside it stay out.
+    expect(snapToWords(text, { start: 7, end: 14 })).toEqual({
+      start: 7,
+      end: 14,
     })
   })
 })

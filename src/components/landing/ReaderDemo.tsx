@@ -42,6 +42,7 @@ import {
   offsetIn,
   partsOfRange,
   rectOf,
+  snapToWords,
 } from "./demo-highlights"
 import {
   type Decoration,
@@ -56,6 +57,7 @@ import {
   DEMO_TITLE,
   DEMO_WPM,
 } from "./demo-text"
+import { loadGlosses } from "./demo-glosses-loader"
 import { useDemoAnnotations } from "./use-demo-annotations"
 import { useDemoLookup } from "./use-demo-lookup"
 
@@ -63,7 +65,13 @@ const BOOK = { chapterWords: CHAPTER_WORDS, bookWords: BOOK_WORDS }
 const noop = () => {}
 
 /** "2 kata tersimpan · 1 sorotan" plus the way to keep them. */
-function Nudge({ words, highlights }: { words: number; highlights: number }) {
+export function Nudge({
+  words,
+  highlights,
+}: {
+  words: number
+  highlights: number
+}) {
   if (words + highlights === 0) return null
   const parts = [
     words > 0 ? `${words} kata tersimpan` : null,
@@ -173,6 +181,35 @@ export function ReaderDemo({
     }
   }, [openFirst, wide, openTap])
 
+  // The dictionary comes once the page has shown, so a first tap on a phone
+  // does not wait for it (spec §4.3).
+  useEffect(() => {
+    const fetch = () => void loadGlosses().catch(() => {})
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(fetch, { timeout: 3000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = window.setTimeout(fetch, 1500)
+    return () => window.clearTimeout(id)
+  }, [])
+
+  // The popups sit beside a word that a scroll of the landing moves away.
+  // Phone sheets are not beside anything; the selection itself stays.
+  const wideRef = useRef(wide)
+  useEffect(() => {
+    wideRef.current = wide
+  })
+  useEffect(() => {
+    const scrolled = () => {
+      setSelection(null)
+      if (!wideRef.current) return
+      setTap(null)
+      setMarked(null)
+    }
+    window.addEventListener("scroll", scrolled, { passive: true })
+    return () => window.removeEventListener("scroll", scrolled)
+  }, [setMarked])
+
   // A notice goes away by itself.
   useEffect(() => {
     if (notice === null) return
@@ -280,9 +317,18 @@ export function ReaderDemo({
     const parts = partsOfRange(
       Array.from(root.current?.querySelectorAll("p[data-paragraph]") ?? []),
       selection.range
-    )
+    ).map((part) => ({
+      paragraph: part.paragraph,
+      ...snapToWords(DEMO_PARAGRAPHS[part.paragraph] ?? "", part),
+    }))
     if (parts.length === 0) return null
-    const id = notes.add(selection.menu.text, parts)
+    // The text as highlighted: whole words, a space between paragraphs.
+    const text = parts
+      .map((part) =>
+        (DEMO_PARAGRAPHS[part.paragraph] ?? "").slice(part.start, part.end)
+      )
+      .join(" ")
+    const id = notes.add(text, parts)
     clearSelection()
     return id
   }
@@ -341,6 +387,9 @@ export function ReaderDemo({
           onTapWord={openTap}
           onTapHighlight={tapHighlight}
           onSelect={onSelect}
+          // Closed before the press starts a selection: closing it later
+          // rewrites the paragraph's text and the selection is lost.
+          onMouseDown={() => setTap(null)}
           hitTest={hitTest}
         />
         <ReaderFooter

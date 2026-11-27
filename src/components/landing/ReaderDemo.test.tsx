@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import type { WordHit } from "@/lib/words/word-at"
 import type { LookupResult } from "@/lib/words/types"
-import { ReaderDemo } from "./ReaderDemo"
+import { loadGlosses } from "./demo-glosses-loader"
+import { isDrag } from "./DemoPage"
+import { Nudge, ReaderDemo } from "./ReaderDemo"
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
@@ -32,9 +34,17 @@ const acknowledgedResult: LookupResult = {
 }
 
 vi.mock("./demo-glosses-loader", () => ({
-  loadGlosses: () =>
-    Promise.resolve({ "acknowledged that a": acknowledgedResult }),
+  loadGlosses: vi.fn(() =>
+    Promise.resolve({ "acknowledged that a": acknowledgedResult })
+  ),
 }))
+
+/** A whole tap, as a browser sends it: press, release, click. */
+function tapOn(element: Element, at = { clientX: 200, clientY: 100 }) {
+  fireEvent.pointerDown(element, at)
+  fireEvent.pointerUp(element, at)
+  fireEvent.click(element, at)
+}
 
 /** A hit test that finds `word` in the first paragraph, as the browser's caret would. */
 function fakeHit(word: string, next: Array<string>) {
@@ -157,6 +167,53 @@ describe("ReaderDemo", () => {
     expect(region.querySelector(".landing-mark-saved")).toBeNull()
   })
 
+  it("does not open a word at the end of a drag", () => {
+    render(
+      <ReaderDemo
+        hitTest={fakeHit("acknowledged", ["that", "a"])}
+        openFirst={false}
+      />
+    )
+    const page = screen
+      .getByRole("region", { name: "Contoh halaman baca" })
+      .querySelector(".landing-reader-page")!
+    fireEvent.pointerDown(page, { clientX: 100, clientY: 100 })
+    fireEvent.pointerUp(page, { clientX: 180, clientY: 100 })
+    fireEvent.click(page, { clientX: 180, clientY: 100 })
+    expect(screen.queryByRole("dialog")).toBeNull()
+    // The next press is a tap again.
+    tapOn(page)
+    expect(screen.getByRole("dialog")).toBeInTheDocument()
+  })
+
+  it("closes the open word when a mouse presses the page", async () => {
+    render(
+      <ReaderDemo
+        hitTest={fakeHit("acknowledged", ["that", "a"])}
+        openFirst={false}
+      />
+    )
+    const region = screen.getByRole("region", { name: "Contoh halaman baca" })
+    tapOn(region.querySelector(".landing-reader-page")!)
+    await screen.findByText("mengakui, membenarkan")
+    expect(region.querySelector(".landing-mark-active")).not.toBeNull()
+    fireEvent.pointerDown(region, { pointerType: "mouse" })
+    expect(region.querySelector(".landing-mark-active")).toBeNull()
+  })
+
+  describe("the dictionary", () => {
+    afterEach(() => vi.useRealTimers())
+
+    it("is fetched soon after the page shows, without a tap", () => {
+      vi.useFakeTimers()
+      vi.mocked(loadGlosses).mockClear()
+      render(<ReaderDemo hitTest={() => null} openFirst={false} />)
+      expect(loadGlosses).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(3000))
+      expect(loadGlosses).toHaveBeenCalled()
+    })
+  })
+
   describe("selections", () => {
     const QUOTE = "It is a truth"
 
@@ -189,7 +246,7 @@ describe("ReaderDemo", () => {
       const page = highlight()
       expect(page.querySelector("[data-highlight]")).toHaveTextContent(QUOTE)
       expect(screen.getByText(/1 sorotan/)).toBeInTheDocument()
-      fireEvent.click(page.querySelector("[data-highlight]")!)
+      tapOn(page.querySelector("[data-highlight]")!)
       fireEvent.click(screen.getByRole("button", { name: "Hapus" }))
       expect(page.querySelector("[data-highlight]")).toBeNull()
     })
@@ -197,7 +254,7 @@ describe("ReaderDemo", () => {
     it("changes the colour of a highlight", () => {
       renderDemo()
       const page = highlight()
-      fireEvent.click(page.querySelector("[data-highlight]")!)
+      tapOn(page.querySelector("[data-highlight]")!)
       fireEvent.click(screen.getByRole("button", { name: "Hijau" }))
       expect(page.querySelector(".landing-mark-green")).not.toBeNull()
     })
@@ -210,7 +267,7 @@ describe("ReaderDemo", () => {
         target: { value: "penting" },
       })
       fireEvent.click(screen.getByRole("button", { name: "Selesai" }))
-      fireEvent.click(page.querySelector("[data-highlight]")!)
+      tapOn(page.querySelector("[data-highlight]")!)
       expect(screen.getByText("penting")).toBeInTheDocument()
     })
 
@@ -267,6 +324,32 @@ describe("ReaderDemo", () => {
       }
     })
 
+    it("closes the selection menu when the landing scrolls", () => {
+      renderDemo()
+      select()
+      expect(
+        screen.getByRole("button", { name: "Highlight" })
+      ).toBeInTheDocument()
+      fireEvent.scroll(window)
+      expect(screen.queryByRole("button", { name: "Highlight" })).toBeNull()
+    })
+
+    it("highlights whole words when the selection ends inside one", () => {
+      renderDemo()
+      const page = screen.getByRole("region", { name: "Contoh halaman baca" })
+      const text = page.querySelector("p[data-paragraph='0']")!.firstChild!
+      const range = document.createRange()
+      range.setStart(text, 9) // "It is a t|ruth"
+      range.setEnd(text, 11) // "tru|th"
+      window.getSelection()!.removeAllRanges()
+      window.getSelection()!.addRange(range)
+      fireEvent.pointerUp(page)
+      fireEvent.click(screen.getByRole("button", { name: "Highlight" }))
+      expect(page.querySelector("[data-highlight]")).toHaveTextContent(
+        /^truth$/
+      )
+    })
+
     it("opens the quote card of a selection", async () => {
       renderDemo()
       select()
@@ -286,5 +369,24 @@ describe("ReaderDemo", () => {
         })
       ).toHaveAttribute("data-theme", "dark")
     })
+  })
+})
+
+describe("isDrag", () => {
+  it("lets a press move a little and still be a tap", () => {
+    expect(isDrag({ x: 10, y: 10 }, 13, 12)).toBe(false)
+    expect(isDrag({ x: 10, y: 10 }, 20, 10)).toBe(true)
+    expect(isDrag(null, 20, 10)).toBe(false)
+  })
+})
+
+describe("Nudge", () => {
+  it("counts the saved words and the highlights together", () => {
+    render(<Nudge words={2} highlights={1} />)
+    expect(screen.getByText(/2 kata tersimpan · 1 sorotan/)).toBeInTheDocument()
+  })
+  it("says nothing before anything is kept", () => {
+    const { container } = render(<Nudge words={0} highlights={0} />)
+    expect(container).toBeEmptyDOMElement()
   })
 })

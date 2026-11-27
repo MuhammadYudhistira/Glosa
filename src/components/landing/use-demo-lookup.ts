@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
 import type { LookupOutcome } from "@/lib/words/lookup"
 import type { WordLookupState } from "@/components/reader/useWordLookup"
-import { type Glosses, loadGlosses } from "./demo-glosses-loader"
-import { glossKey } from "./demo-words"
+import { loadGlosses } from "./demo-glosses-loader"
+import { glossFor, glossKey } from "./demo-words"
 
 /** The demo's word lookup: the same states as the reader's, from static data. */
 export function useDemoLookup(
@@ -23,9 +23,7 @@ export function useDemoLookup(
     loadGlosses().then(
       (all) => {
         if (!live) return
-        const glosses: Partial<Glosses> = all
-        const result = glosses[key] ??
-          glosses[word] ?? { word, entries: [], phrases: [], version: null }
+        const result = glossFor(all, word, next)
         setDone({ key, attempt, state: { kind: "result", result } })
       },
       () => {
@@ -46,20 +44,15 @@ export function useDemoLookup(
 }
 
 /** One lookup for the quote card, which asks for words by itself. */
-export function demoLookupOnce(word: string): Promise<LookupOutcome> {
+export function demoLookupOnce(
+  word: string,
+  next: ReadonlyArray<string> = []
+): Promise<LookupOutcome> {
   return loadGlosses().then(
-    (all): LookupOutcome => {
-      const glosses: Partial<Glosses> = all
-      return {
-        kind: "result",
-        result: glosses[word] ?? {
-          word,
-          entries: [],
-          phrases: [],
-          version: null,
-        },
-      }
-    },
+    (all): LookupOutcome => ({
+      kind: "result",
+      result: glossFor(all, word, next),
+    }),
     (): LookupOutcome => ({ kind: "failed" })
   )
 }
