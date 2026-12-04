@@ -1,12 +1,12 @@
 // The 3D lobby on its own page, without the app (plan 1D, Task 5):
 //   node scripts/lobby-harness.mjs serve         open it in a browser
 //   node scripts/lobby-harness.mjs shot <file> [all | query]   1440 × 900 screenshot (PNG);
+//                                 `all` is the same as `mode=still`;
 //                                 `phone` in the query takes it at 390 × 844;
 //                                 `mode=normal` in it draws the moving room
 //   node scripts/lobby-harness.mjs moods [dir]   day, dusk and night, desktop and phone (PNG)
 //   node scripts/lobby-harness.mjs acts [dir]    Anda in each hotspot's activity pose (PNG)
 //   node scripts/lobby-harness.mjs still         src/assets/lobby/still/lobby-still*.{avif,webp}
-//   node scripts/lobby-harness.mjs thumbs        src/assets/lobby/shop/<id>.webp
 import { mkdirSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { chromium } from "@playwright/test"
@@ -48,29 +48,13 @@ async function render(viewport, query = "mode=still") {
   }
 }
 
-const THUMB = { width: 480, height: 360 }
-const THUMB_MAX_BYTES = 60 * 1024
-
-async function thumbs(only) {
-  const { SHOP_ITEMS } = await server.ssrLoadModule("/src/lib/shop/catalog.ts")
-  mkdirSync("src/assets/lobby/shop", { recursive: true })
-  for (const { id } of SHOP_ITEMS) {
-    if (only && id !== only) continue
-    const png = await render(THUMB, `mode=still&mood=night&decor=${id}`)
-    const file = `src/assets/lobby/shop/${id}.webp`
-    const out = await sharp(png).webp({ quality: 75 }).toFile(file)
-    console.log(`${file}: ${Math.round(out.size / 1024)} kB`)
-    if (out.size > THUMB_MAX_BYTES) throw new Error(`${file} is over 60 kB`)
-  }
-}
-
 async function shot(path, extra) {
   mkdirSync(dirname(path), { recursive: true })
-  // `all` puts an item in every slot; anything else is added to the query
-  // as it is (e.g. mood=day&focus=4,1,2). A query with its own mode keeps it.
+  // `all` is the plain still; anything else is added to the query as it is
+  // (e.g. mood=day&focus=4,1,2). A query with its own mode keeps it.
   const query =
     extra === "all"
-      ? "mode=still&decor=all"
+      ? "mode=still"
       : /(^|&)mode=/.test(extra ?? "")
         ? extra
         : `mode=still${extra ? `&${extra}` : ""}`
@@ -98,19 +82,7 @@ async function moods(dir) {
 
 async function acts(dir) {
   mkdirSync(dir, { recursive: true })
-  for (const id of [
-    "meja-baca",
-    "fiksi_sastra",
-    "troli",
-    "katalog",
-    "meja-admin",
-    "lemari",
-    "tanaman",
-    "toko",
-    "perapian",
-    "papan",
-    "pintu",
-  ]) {
+  for (const id of ["rak", "meja-baca", "katalog", "peta-bintang"]) {
     const png = await render(
       { width: 1440, height: 900 },
       `mode=still&mood=dusk&act=${id}&focus=${id}`
@@ -121,7 +93,7 @@ async function acts(dir) {
 }
 
 async function still() {
-  // Night, neutral signals and an empty corkboard (spec 3F §3.5).
+  // Night and neutral signals (spec 3F §3.5).
   mkdirSync("src/assets/lobby/still", { recursive: true })
   const png = await render(STILL, "mode=still&mood=night")
   for (const width of [STILL.width, STILL.width / 2]) {
@@ -160,7 +132,6 @@ if (command === "serve") {
   try {
     if (command === "shot") await shot(file ?? "lobby.png", extra)
     else if (command === "still") await still()
-    else if (command === "thumbs") await thumbs(file)
     else if (command === "moods") await moods(file ?? "scratch/moods")
     else if (command === "acts") await acts(file ?? "scratch/acts")
     else throw new Error(`Unknown command: ${command}`)

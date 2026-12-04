@@ -3,23 +3,19 @@
 // Not part of the app.
 import {
   ANDA_START,
-  DECOR_SLOTS,
+  GALLERY_SLOTS,
   HOTSPOT_SPOTS,
   type HotspotId,
   spotOf,
 } from "@/components/lobby/scene/layout"
-import { genreHues } from "@/components/lobby/scene/shelf-books"
 import {
   MAX_ZOOM,
   centerOn,
   startView,
 } from "@/components/lobby/scene/projection"
-import { HIGHLIGHT_COLORS, type HighlightColor } from "@/lib/annotations/types"
-import { itemOf } from "@/lib/shop/catalog"
 import type { Mood } from "@/components/lobby/scene/daylight"
 import { NEUTRAL_SIGNALS } from "@/components/lobby/room-signals"
 import type { RoomChange, RoomSnapshot } from "@/components/lobby/room-memory"
-import { PLANT_STAGES, type PlantStage } from "@/lib/reading-habit"
 import { type StageMode, createStage } from "@/components/lobby/scene/stage"
 
 const params = new URLSearchParams(window.location.search)
@@ -48,7 +44,7 @@ const stage = await createStage({
     document.body.dataset.lost = "true"
   },
 })
-// ?fire=bara|kecil|besar, ?lamp=1, ?parcel=1: the room's reading signals.
+// ?fire=bara|kecil|besar, ?lamp=1, ?pile=1: the room's reading signals.
 const fireParam = params.get("fire")
 stage.setSignals({
   fire:
@@ -56,55 +52,33 @@ stage.setSignals({
       ? fireParam
       : NEUTRAL_SIGNALS.fire,
   deskLamp: params.get("lamp") === "1",
-  parcelOpen: params.get("parcel") === "1",
+  bookPile: params.get("pile") === "1",
 })
-// ?notes=yellow,green,pink: the corkboard's papers (up to three).
-const noteColors = (params.get("notes") ?? "")
+// ?stars=1,4,9: this month's reading days (dates); ?today=9: today's date,
+// when today is one of them.
+const starDates = (params.get("stars") ?? "")
   .split(",")
-  .filter((color): color is HighlightColor =>
-    (HIGHLIGHT_COLORS as ReadonlyArray<string>).includes(color)
-  )
-stage.setNotes(noteColors)
-// ?books=1: sample books on the shelves, 0 to 120 per genre (past a
-// section's capacity), so full, part-filled and empty (dim) sections show.
-if (params.get("books") === "1") {
-  const counts = [0, 120, 35, 0, 78, 12, 54, 3]
-  stage.setShelves(
-    genreHues((_, g) =>
-      Array.from({ length: counts[g] }, (_book, i) => (i * 47 + g * 29) % 360)
-    )
+  .map(Number)
+  .filter((date) => Number.isInteger(date) && date >= 1 && date <= 31)
+const todayParam = Number(params.get("today"))
+stage.setStars(starDates, starDates.includes(todayParam) ? todayParam : null)
+// ?gallery=<n>: n sample finished books on the gallery, without covers (up to GALLERY_SLOTS).
+const galleryCount = Math.min(Number(params.get("gallery") ?? 0), GALLERY_SLOTS)
+if (galleryCount > 0) {
+  stage.setGallery(
+    Array.from({ length: galleryCount }, (_, i) => ({
+      id: `book-${i}`,
+      coverUrl: null,
+      hue: (i * 67 + 20) % 360,
+    }))
   )
 }
-// ?decor=all: one item in every slot, to check where they stand.
-// ?decor=<id>: that item alone, the camera close on its slot (the shop's pictures).
-const decorParam = params.get("decor")
-if (decorParam === "all") {
-  stage.setDecor({
-    rug: "rug_pattern",
-    lamp: "lamp_arc",
-    seat: "seat_sofa",
-    wall: "wall_painting",
-    pet: "pet_cat",
-    ceiling: "ceiling_lights",
-  })
-} else if (decorParam?.includes(",")) {
-  // ?decor=<id>,<id>,...: these items together, the whole room in view.
-  const placed: Partial<Record<string, string>> = {}
-  for (const id of decorParam.split(",")) {
-    const item = itemOf(id)
-    if (!item) throw new Error(`No shop item ${id}`)
-    placed[item.slot] = item.id
-  }
-  stage.setDecor(placed)
-} else if (decorParam) {
-  const item = itemOf(decorParam)
-  if (!item) throw new Error(`No shop item ${decorParam}`)
-  stage.setDecor({ [item.slot]: item.id })
-  const view = startView({ width: host.clientWidth, height: host.clientHeight })
-  stage.setView({
-    ...centerOn(view, DECOR_SLOTS[item.slot].focus),
-    zoom: MAX_ZOOM,
-  })
+// ?shelves=<n>: n books on the bookcase, in random colours (a fixed seed).
+const shelfCount = Number(params.get("shelves") ?? 0)
+if (shelfCount > 0) {
+  stage.setShelves(
+    Array.from({ length: shelfCount }, (_, i) => (i * 47 + 29) % 360)
+  )
 }
 const hotspot = (id: string | null): HotspotId | null =>
   HOTSPOT_SPOTS.find((spot) => spot.id === id)?.id ?? null
@@ -130,34 +104,16 @@ if (actParam) {
   stage.walkTo(spotOf(id).stand)
   await stage.perform(id)
 }
-// ?plant=<stage>: the habit plant's stage (a sprout by default).
-const plantParam = params.get("plant")
-if (plantParam) {
-  if (!PLANT_STAGES.includes(plantParam as PlantStage)) {
-    throw new Error(`No plant stage ${plantParam}`)
-  }
-  stage.setPlant(plantParam as PlantStage)
-}
-// ?showcase=<n>: n sample finished books in the display cabinet.
-const showcaseCount = Number(params.get("showcase") ?? 0)
-if (showcaseCount > 0) {
-  stage.setShowcase(
-    Array.from({ length: showcaseCount }, (_, i) => ({
-      id: `book-${i}`,
-      coverUrl: null,
-      hue: (i * 67 + 20) % 360,
-    }))
-  )
-}
-// ?from=<snapshot JSON>&changes=fire,plant: the room plays what changed since
-// that visit (spec 3F §4A.2; mode=normal, else it is over at once). The
+// ?from=<snapshot JSON>&changes=fire,star: the room plays what changed since
+// that visit (spec 3H §3.9; mode=normal, else it is over at once). The
 // page says it is ready ?wait=<ms> after the moments start (1200 by default).
 const MOMENT_CHANGES: ReadonlyArray<RoomChange> = [
   "fire",
   "deskLamp",
-  "parcel",
-  "plant",
-  "showcase",
+  "pile",
+  "star",
+  "gallery",
+  "month",
 ]
 const fromParam = params.get("from")
 let wait = 0
@@ -170,6 +126,8 @@ if (fromParam) {
   stage.playMoments(JSON.parse(fromParam) as RoomSnapshot, changes)
   wait = Number(params.get("wait") ?? 1200)
 }
+// ?intro=1: the intro from outside (spec 3H §4.1; Task 7 gives it a body).
+if (params.get("intro") === "1") await stage.playIntro()
 document.body.dataset.books = String(stage.books)
 // For a script or the devtools to drive the room (walk, mood, pause).
 Object.assign(window, { lobbyStage: stage })

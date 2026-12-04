@@ -1,13 +1,10 @@
 import {
+  BALCONY,
+  FLOOR2,
   FURNITURE,
   type Furnishing,
   type HotspotId,
-  PLANT,
-  PLANT_POT,
   type Point3,
-  ROOM_PARTS,
-  SHELF,
-  WALL_SECTIONS,
   footprint,
   pointOf,
 } from "./layout"
@@ -29,11 +26,11 @@ const SMALL_PIECE = 0.6
 const TAP_PAD = 0.15
 /** A piece smaller than this in every side is not a main box. */
 const MAIN_MIN = 0.35
-/** How thick the door and the corkboard are as boxes in their wall. */
-const WALL_DEPTH = 0.15
-const PLANT_HEIGHT = 1.6
 
-function furnishingVolume(piece: Furnishing): PickVolume {
+/** The box of a piece that serves a place; decor and structure have none (spec 3H §3.6). */
+function furnishingVolume(
+  piece: Furnishing & { serves: HotspotId }
+): PickVolume {
   const { x0, x1, z0, z1 } = footprint(piece)
   const base = piece.y ?? 0
   const largest = Math.max(...piece.size)
@@ -46,47 +43,22 @@ function furnishingVolume(piece: Furnishing): PickVolume {
   }
 }
 
-const { door, corkboard } = ROOM_PARTS
-const [plantX, plantZ] = PLANT
-const plantHalf = PLANT_POT.width / 2
-
 export const PICK_VOLUMES: ReadonlyArray<PickVolume> = [
-  // The furniture, each piece for the place it serves (layout.ts: `serves`).
-  ...FURNITURE.map(furnishingVolume),
-  // One box per genre section of the shelf wall.
-  ...WALL_SECTIONS.map(({ genre, z, width }): PickVolume => ({
-    id: genre,
-    min: [0, SHELF.bottom, z - width / 2],
-    max: [SHELF.depth, SHELF.top, z + width / 2],
-    main: true,
-  })),
-  // The door in the shelf wall (X = 0).
+  ...FURNITURE.filter(
+    (f): f is Furnishing & { serves: HotspotId } => f.serves !== null
+  ).map(furnishingVolume),
+  // The star map on the chimney breast.
   {
-    id: "pintu",
-    min: [0, 0, door.z - door.width / 2],
-    max: [WALL_DEPTH, door.height, door.z + door.width / 2],
+    id: "peta-bintang",
+    min: [0.3, 5.0, 0.3],
+    max: [1.8, 7.3, 1.8],
     main: true,
   },
-  // The corkboard on the window wall (Z = 0).
+  // The observatory's corner on the balcony.
   {
-    id: "papan",
-    min: [
-      corkboard.x - corkboard.width / 2,
-      corkboard.y - corkboard.size / 2,
-      0,
-    ],
-    max: [
-      corkboard.x + corkboard.width / 2,
-      corkboard.y + corkboard.size / 2,
-      WALL_DEPTH,
-    ],
-    main: true,
-  },
-  // The habit plant and its pot.
-  {
-    id: "tanaman",
-    min: [plantX - plantHalf, 0, plantZ - plantHalf],
-    max: [plantX + plantHalf, PLANT_HEIGHT, plantZ + plantHalf],
+    id: "peta-bintang",
+    min: [0, FLOOR2, 2.0],
+    max: [BALCONY.left.x1, FLOOR2 + 2.0, 6.0],
     main: true,
   },
 ]

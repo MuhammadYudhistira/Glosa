@@ -10,25 +10,14 @@ import {
 } from "react"
 import { Button } from "@/components/ui/button"
 import { useFinePointer } from "@/lib/use-fine-pointer"
-import type { HighlightColor } from "@/lib/annotations/types"
-import type { PlantStage } from "@/lib/reading-habit"
-import type { SlotId } from "@/lib/shop/catalog"
-import type { Placements } from "@/lib/shop/types"
 import { HotspotLayer } from "./HotspotLayer"
 import { HoverName } from "./HoverName"
-import { LobbyCanvas } from "./LobbyCanvas"
+import { LobbyCanvas, type StarDays } from "./LobbyCanvas"
 import { LobbyStill, STILL_SIZE, STILL_VIEW } from "./LobbyStill"
 import type { HotspotModel } from "./lobby-data"
 import type { RoomChange, RoomSnapshot } from "./room-memory"
-import { NEUTRAL_SIGNALS, NO_NOTES, type RoomSignals } from "./room-signals"
-import {
-  DECOR_SLOTS,
-  type HotspotId,
-  PREVIEW_SHIFT,
-  type Point2,
-  type ShowcaseBook,
-  spotOf,
-} from "./scene/layout"
+import { NEUTRAL_SIGNALS, type RoomSignals } from "./room-signals"
+import { type HotspotId, type Point2, spotOf } from "./scene/layout"
 import { anchorOf } from "./scene/pick-volumes"
 import {
   type View,
@@ -45,15 +34,12 @@ import {
   detectEnvironment,
   initialQuality,
 } from "./scene/quality"
-import { EMPTY_HUES, type GenreHues } from "./scene/shelf-books"
-import type { Stage } from "./scene/stage"
+import type { GalleryBook, Stage } from "./scene/stage"
 import { createTapTracker } from "./tap"
 
 export type LobbySceneHandle = {
   /** Moves the camera to a hotspot (the map's spots). */
   showSpot: (id: HotspotId) => void
-  /** Brings a shop slot into view, a little aside for the shop panel. */
-  showDecor: (slot: SlotId) => void
   /**
    * Anda walks to the hotspot and does its activity (spec 3F §4A.1);
    * resolves when it is done, at once without a live 3D scene.
@@ -69,6 +55,11 @@ export type LobbySceneHandle = {
 }
 
 type Camera = { view: View; viewport: Viewport }
+
+/** Nothing yet: constants, so an unset prop is not a change on every render. */
+const NO_GALLERY: ReadonlyArray<GalleryBook> = []
+const NO_STARS: StarDays = { dates: [], today: null }
+const NO_HUES: ReadonlyArray<number> = []
 
 /** How long the still image stays under the 3D room as it fades in (the CSS fade is 0.5 s). */
 const FADE_MS = 600
@@ -110,12 +101,10 @@ export function LobbyScene({
   onLiveChange,
   onFail,
   paused = false,
-  showcase = [],
-  plant = "tunas",
+  gallery = NO_GALLERY,
+  stars = NO_STARS,
   signals = NEUTRAL_SIGNALS,
-  notes = NO_NOTES,
-  shelves = EMPTY_HUES,
-  decor = {},
+  shelves = NO_HUES,
   highlight = null,
   describing = null,
   allow3d = true,
@@ -144,18 +133,14 @@ export function LobbyScene({
   onFail?: () => void
   /** Behind a popup: the 3D scene keeps its last frame (spec 1F §4.5). */
   paused?: boolean
-  /** The finished books for the display cabinet. */
-  showcase?: ReadonlyArray<ShowcaseBook>
-  /** The habit plant's stage. */
-  plant?: PlantStage
+  /** The newest finished books, for the gallery. */
+  gallery?: ReadonlyArray<GalleryBook>
+  /** This month's reading days: the stars on the map. */
+  stars?: StarDays
   /** What the room shows about the member's reading. */
   signals?: RoomSignals
-  /** The colours of the corkboard's papers, newest highlight first. */
-  notes?: ReadonlyArray<HighlightColor>
-  /** Per genre, the colours of its books' covers, the newest first. */
-  shelves?: GenreHues
-  /** The shop's items, placed or tried on. */
-  decor?: Placements | null
+  /** Every book's cover hue, the newest first. */
+  shelves?: ReadonlyArray<number>
   /** The place whose floor ring is bright (spec 3G §3.4). */
   highlight?: HotspotId | null
   /** The place whose name card is open: its button is described by the card's line (spec 3G §3.3). */
@@ -236,15 +221,6 @@ export function LobbyScene({
   useImperativeHandle(ref, () => ({
     showSpot: (id) =>
       moveCamera((current) => centerOn(current.view, spotOf(id).label)),
-    showDecor: (slot) =>
-      moveCamera((current) =>
-        panBy(
-          centerOn(current.view, DECOR_SLOTS[slot].focus),
-          PREVIEW_SHIFT,
-          0,
-          current.viewport
-        )
-      ),
     perform: (id, how) =>
       (live ? stageRef.current?.perform(id, how) : undefined) ??
       Promise.resolve(),
@@ -413,12 +389,10 @@ export function LobbyScene({
           test={test}
           anda={anda}
           paused={paused}
-          showcase={showcase}
-          plant={plant}
+          gallery={gallery}
+          stars={stars}
           signals={signals}
-          notes={notes}
           shelves={shelves}
-          decor={decor}
           highlight={highlight}
           onReady={(stage) => {
             stageRef.current = stage

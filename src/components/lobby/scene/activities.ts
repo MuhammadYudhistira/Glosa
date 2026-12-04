@@ -1,28 +1,12 @@
-import type { Genre } from "@/lib/genre"
-import { GENRE_VALUES } from "@/lib/genre"
 import {
   FURNITURE,
   type HotspotId,
-  PLANT,
+  LADDER_AT,
   type Point2,
-  ROOM,
-  ROOM_PARTS,
-  SHOWCASE,
-  WALL_SECTIONS,
+  STAR_MAP,
 } from "./layout"
 
-export type ActivityId =
-  | "duduk-baca"
-  | "ambil-buku"
-  | "bungkuk"
-  | "menulis"
-  | "mengetik"
-  | "buka-lemari"
-  | "menyiram"
-  | "buka-katalog"
-  | "hangatkan"
-  | "lihat-papan"
-  | "pegang-pintu"
+export type ActivityId = "duduk-baca" | "ambil-buku" | "menulis"
 
 export const WALK_SPEED = 1.4
 export const WALK_MAX_SECONDS = 0.9
@@ -33,25 +17,12 @@ export function walkSpeed(length: number): number {
   return Math.max(WALK_SPEED, length / WALK_MAX_SECONDS)
 }
 
-const GENRES = Object.fromEntries(
-  GENRE_VALUES.map((genre) => [genre, "ambil-buku"])
-) as Record<Genre, ActivityId>
-
 export const ACTIVITY_OF: Record<HotspotId, ActivityId> = {
-  ...GENRES,
+  rak: "ambil-buku",
   "meja-baca": "duduk-baca",
-  troli: "bungkuk",
   katalog: "menulis",
-  "meja-admin": "mengetik",
-  lemari: "buka-lemari",
-  tanaman: "menyiram",
-  toko: "buka-katalog",
-  perapian: "hangatkan",
-  papan: "lihat-papan",
-  pintu: "pegang-pintu",
+  "peta-bintang": "ambil-buku", // Task 11: "menengadah"
 }
-
-const ROOM_DEPTH_MID = ROOM.depth / 2
 
 const at = (id: string): Point2 => {
   const piece = FURNITURE.find((f) => f.id === id)
@@ -66,8 +37,7 @@ const at = (id: string): Point2 => {
  */
 const SEATS: Partial<Record<HotspotId, Point2>> = {
   "meja-baca": [at("armchair")[0], at("armchair")[1] + 0.12],
-  katalog: [at("deskChair")[0], at("deskChair")[1] - 0.04],
-  "meja-admin": [at("deskChair")[0], at("deskChair")[1] - 0.04],
+  katalog: [at("deskChair")[0], at("deskChair")[1]],
 }
 
 export function seatOf(id: HotspotId): Point2 | null {
@@ -76,32 +46,15 @@ export function seatOf(id: HotspotId): Point2 | null {
 
 export function facingOf(id: HotspotId): Point2 {
   switch (id) {
+    case "rak":
+      return [LADDER_AT[0], 0]
     case "meja-baca":
       // Seated in the armchair, looking out into the room.
-      return [at("armchair")[0], ROOM_DEPTH_MID]
-    case "troli":
-      return at("parcelBox")
+      return [at("armchair")[0] + 1, at("armchair")[1] + 1]
     case "katalog":
-      return at("notebook")
-    case "meja-admin":
-      return at("laptop")
-    case "lemari":
-      return SHOWCASE
-    case "tanaman":
-      return PLANT
-    case "toko":
-      return at("catalogue")
-    case "perapian":
-      return at("fireplace")
-    case "papan":
-      return [ROOM_PARTS.corkboard.x, 0]
-    case "pintu":
-      return [0, ROOM_PARTS.door.z]
-    default: {
-      const section = WALL_SECTIONS.find(({ genre }) => genre === id)
-      if (!section) throw new Error(`No section ${id}`)
-      return [0, section.z]
-    }
+      return at("desk")
+    case "peta-bintang":
+      return [STAR_MAP.at[0], STAR_MAP.at[2]]
   }
 }
 
@@ -141,14 +94,6 @@ export const POSES: Record<ActivityId, Pose> = {
     hips: [0, 0],
     knees: [0, 0],
   },
-  bungkuk: {
-    drop: 0.1,
-    lean: 0.8,
-    head: 0.3,
-    arms: [1.0, 1.0],
-    hips: [0.4, 0.4],
-    knees: [0.3, 0.3],
-  },
   menulis: {
     drop: 0.31,
     lean: 0.25,
@@ -157,71 +102,12 @@ export const POSES: Record<ActivityId, Pose> = {
     hips: [1.5, 1.5],
     knees: [1.5, 1.5],
   },
-  mengetik: {
-    drop: 0.31,
-    lean: 0.2,
-    head: 0.35,
-    arms: [1.1, 1.1],
-    hips: [1.5, 1.5],
-    knees: [1.5, 1.5],
-  },
-  "buka-lemari": {
-    drop: 0,
-    lean: 0.05,
-    head: 0,
-    arms: [0.2, 1.4],
-    hips: [0, 0],
-    knees: [0, 0],
-  },
-  menyiram: {
-    drop: 0,
-    lean: 0.35,
-    head: 0.4,
-    arms: [0.3, 1.2],
-    hips: [0.1, 0.1],
-    knees: [0.1, 0.1],
-  },
-  "buka-katalog": {
-    drop: 0,
-    lean: 0.1,
-    head: 0.45,
-    arms: [1.25, 1.25],
-    hips: [0, 0],
-    knees: [0, 0],
-  },
-  hangatkan: {
-    drop: 0.3,
-    lean: 0.3,
-    head: 0.1,
-    arms: [1.3, 1.3],
-    hips: [1.2, 1.2],
-    knees: [2.0, 2.0],
-  },
-  "lihat-papan": {
-    drop: 0,
-    lean: 0,
-    head: -0.2,
-    arms: [0, 1.8],
-    hips: [0, 0],
-    knees: [0, 0],
-  },
-  "pegang-pintu": {
-    drop: 0,
-    lean: 0.05,
-    head: 0,
-    arms: [0, 1.3],
-    hips: [0, 0],
-    knees: [0, 0],
-  },
 }
 
-export const HELD: Partial<Record<ActivityId, "buku" | "kaleng" | "katalog">> =
-  {
-    "duduk-baca": "buku",
-    "ambil-buku": "buku",
-    menyiram: "kaleng",
-    "buka-katalog": "katalog",
-  }
+export const HELD: Partial<Record<ActivityId, "buku">> = {
+  "duduk-baca": "buku",
+  "ambil-buku": "buku",
+}
 
 const ease = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3)
 const mix = (a: number, b: number, k: number) => a + (b - a) * k

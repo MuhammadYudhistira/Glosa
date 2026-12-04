@@ -1,7 +1,7 @@
 import * as THREE from "three"
 import { describe, expect, it } from "vitest"
 import { buildHighlight, ringGeometry } from "./highlight"
-import { HOTSPOT_SPOTS } from "./layout"
+import { FLOOR2, HOTSPOT_SPOTS } from "./layout"
 import {
   RING_INNER,
   RING_OUTER,
@@ -9,8 +9,6 @@ import {
   RING_STRONG_SCALE,
   ringOf,
 } from "./ring-spots"
-
-const FLOOR = 0.05
 
 function rings(scene: THREE.Scene) {
   return {
@@ -84,9 +82,10 @@ describe("buildHighlight", () => {
       dim.getMatrixAt(i, matrix)
       at.setFromMatrixPosition(matrix)
       expect(at.x, spot.id).toBeCloseTo(spot.at[0])
-      expect(at.z, spot.id).toBeCloseTo(spot.at[1])
-      expect(at.y, spot.id).toBeGreaterThan(0)
-      expect(at.y, spot.id).toBeLessThan(FLOOR)
+      expect(at.z, spot.id).toBeCloseTo(spot.at[2])
+      // Just above its own floor: the ground's, or the balcony's.
+      expect(at.y, spot.id).toBeGreaterThanOrEqual(spot.at[1] - 1e-6)
+      expect(at.y, spot.id).toBeLessThan(spot.at[1] + 0.05)
     })
   })
 
@@ -107,16 +106,25 @@ describe("buildHighlight", () => {
     const highlight = buildHighlight(scene)
     const { strong } = rings(scene)
     expect(strong.visible).toBe(false)
-    for (const id of ["troli", "pintu", "fiksi_sastra"] as const) {
+    for (const id of ["rak", "katalog", "peta-bintang"] as const) {
       highlight.set(id)
       expect(strong.visible, id).toBe(true)
       expect(strong.position.x, id).toBeCloseTo(ringOf(id)[0])
-      expect(strong.position.z, id).toBeCloseTo(ringOf(id)[1])
-      expect(strong.position.y, id).toBeLessThan(FLOOR)
+      expect(strong.position.z, id).toBeCloseTo(ringOf(id)[2])
+      expect(strong.position.y, id).toBeGreaterThanOrEqual(ringOf(id)[1] - 1e-6)
+      expect(strong.position.y, id).toBeLessThan(ringOf(id)[1] + 0.05)
       expect(strong.scale.x).toBeCloseTo(RING_STRONG_SCALE)
     }
     highlight.set(null)
     expect(strong.visible).toBe(false)
+  })
+
+  it("lifts the star map's ring to the balcony (y of about 4, not the floor)", () => {
+    const scene = new THREE.Scene()
+    const highlight = buildHighlight(scene)
+    highlight.set("peta-bintang")
+    expect(rings(scene).strong.position.y).toBeGreaterThan(FLOOR2)
+    expect(rings(scene).strong.position.y).toBeLessThan(FLOOR2 + 0.1)
   })
 
   it("reports a change only when the place changes (so one frame, no more)", () => {
@@ -125,7 +133,7 @@ describe("buildHighlight", () => {
     expect(highlight.set("katalog")).toBe(true)
     expect(highlight.set("katalog")).toBe(false)
     expect(highlight.current()).toBe("katalog")
-    expect(highlight.set("pintu")).toBe(true)
+    expect(highlight.set("rak")).toBe(true)
     expect(highlight.set(null)).toBe(true)
     expect(highlight.current()).toBeNull()
   })

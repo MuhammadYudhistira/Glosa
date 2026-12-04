@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
 import {
+  FURNITURE,
+  HOTSPOT_IDS,
   HOTSPOT_SPOTS,
   ROOM,
-  SHELF,
-  WALL_SECTIONS,
+  STAR_MAP,
   type Point3,
 } from "./layout"
 import {
@@ -12,6 +13,8 @@ import {
   anchorOf,
   volumesOf,
 } from "./pick-volumes"
+import { pickAt } from "./picker"
+import { project, startView } from "./projection"
 
 const inside = (point: Point3, v: PickVolume) =>
   [0, 1, 2].every((k) => point[k] >= v.min[k] && point[k] <= v.max[k])
@@ -20,19 +23,21 @@ const contains = (a: PickVolume, b: PickVolume) =>
 
 describe("pick volumes", () => {
   it("give every place a box, and one main box at least", () => {
-    for (const { id } of HOTSPOT_SPOTS) {
+    for (const id of HOTSPOT_IDS) {
       expect(volumesOf(id).length, id).toBeGreaterThan(0)
       expect(volumesOf(id).filter((v) => v.main).length, id).toBeGreaterThan(0)
     }
   })
 
-  it("follow the genre sections of the shelf wall, one each", () => {
-    for (const { genre, z, width } of WALL_SECTIONS) {
-      const boxes = volumesOf(genre)
-      expect(boxes).toHaveLength(1)
-      expect(boxes[0].min).toEqual([0, SHELF.bottom, z - width / 2])
-      expect(boxes[0].max).toEqual([SHELF.depth, SHELF.top, z + width / 2])
-    }
+  it("give decor and structure none (spec 3H §3.6)", () => {
+    const decor = FURNITURE.filter((f) => f.serves === null)
+    expect(decor.length).toBeGreaterThan(0)
+    // Nothing around the cat, which stands at (4.9, 5.0).
+    const cat = [4.9, 0.2, 5.0] as const
+    expect(PICK_VOLUMES.filter((v) => inside(cat, v))).toEqual([])
+    expect(PICK_VOLUMES.length).toBe(
+      FURNITURE.filter((f) => f.serves !== null).length + 2
+    )
   })
 
   it("stay inside the room, to within the tap padding", () => {
@@ -62,5 +67,13 @@ describe("pick volumes", () => {
         id
       ).toBe(true)
     }
+  })
+
+  it("pick the star map's middle as the star map", () => {
+    const viewport = { width: 1440, height: 900 }
+    const view = startView(viewport)
+    const { x, y } = project(STAR_MAP.at, view, viewport)
+    const at = { x: (x / 100) * viewport.width, y: (y / 100) * viewport.height }
+    expect(pickAt(at, view, viewport)).toBe("peta-bintang")
   })
 })

@@ -164,7 +164,7 @@ export function RoomExplorer({
                 paused={!exploring && !heroVisible}
                 onLive={setLive}
                 onFail={fail}
-                onNote={(id: HotspotId) => setNote(LANDING_NOTES[id] ?? null)}
+                onNote={(id: HotspotId) => setNote(LANDING_NOTES[id])}
               />
             </Suspense>
           </LoadGuard>

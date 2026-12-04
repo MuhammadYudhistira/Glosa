@@ -44,15 +44,15 @@ describe("roomSignals", () => {
     expect(roomSignals({ ...base, meetingsTotal: null }).deskLamp).toBe(false)
     expect(roomSignals({ ...base, vocabSeen: null }).deskLamp).toBe(false)
   })
-  it("opens the parcel box when a book has no genre", () => {
-    expect(roomSignals(base).parcelOpen).toBe(false)
-    expect(roomSignals({ ...base, trolley: 2 }).parcelOpen).toBe(true)
+  it("piles books on the reading table when a book has no genre", () => {
+    expect(roomSignals(base).bookPile).toBe(false)
+    expect(roomSignals({ ...base, trolley: 2 }).bookPile).toBe(true)
   })
   it("has neutral signals for the still image", () => {
     expect(NEUTRAL_SIGNALS).toEqual({
       fire: "kecil",
       deskLamp: false,
-      parcelOpen: false,
+      bookPile: false,
     })
   })
 })

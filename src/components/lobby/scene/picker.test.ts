@@ -63,7 +63,7 @@ describe("pickAt", () => {
 
   it("picks nothing outside the screen", () => {
     const view = startView(DESKTOP)
-    const at = toPixels(anchorOf("pintu"), view, DESKTOP)
+    const at = toPixels(anchorOf("katalog"), view, DESKTOP)
     expect(pickAt({ x: -1, y: at.y }, view, DESKTOP)).toBeNull()
     expect(pickAt({ x: at.x, y: DESKTOP.height + 1 }, view, DESKTOP)).toBeNull()
   })
@@ -80,7 +80,7 @@ describe("pickAt", () => {
     // The same box 2 m further from the camera: the two overlap on screen.
     const shift = 2 * SCREEN_OUT[0]
     const far: PickVolume = {
-      id: "pintu",
+      id: "rak",
       min: near.min.map((v) => v - shift) as unknown as Point3,
       max: near.max.map((v) => v - shift) as unknown as Point3,
       main: true,
@@ -88,12 +88,12 @@ describe("pickAt", () => {
     const centre = { x: 50, y: 50 }
     expect(pickAt(centre, view, viewport, [near, far])).toBe("meja-baca")
     expect(pickAt(centre, view, viewport, [far, near])).toBe("meja-baca")
-    expect(pickAt(centre, view, viewport, [far])).toBe("pintu")
+    expect(pickAt(centre, view, viewport, [far])).toBe("rak")
   })
 
   it("is the picker the stage uses: the real volumes by default", () => {
     const view = startView(DESKTOP)
-    const at = toPixels(anchorOf("troli"), view, DESKTOP)
+    const at = toPixels(anchorOf("rak"), view, DESKTOP)
     expect(pickAt(at, view, DESKTOP)).toBe(
       pickAt(at, view, DESKTOP, PICK_VOLUMES)
     )

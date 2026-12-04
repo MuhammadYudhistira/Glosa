@@ -7,7 +7,7 @@ import { ANDA_START, type HotspotId } from "@/components/lobby/scene/layout"
 import { LANDING_HOTSPOTS } from "./landing-hotspots"
 
 /** Where the camera drifts while the room plays behind the hero. */
-const DRIFT: Array<HotspotId> = ["meja-baca", "perapian", "papan", "meja-admin"]
+const DRIFT: Array<HotspotId> = ["meja-baca", "peta-bintang", "katalog", "rak"]
 const DRIFT_MS = 8000
 
 /** The reading room for visitors: no member data, label-only places. */

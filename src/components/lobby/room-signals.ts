@@ -1,4 +1,3 @@
-import type { HighlightColor } from "@/lib/annotations/types"
 import { addDays } from "@/lib/dates"
 import type { HabitDay } from "@/lib/habit/types"
 import { goalSeconds } from "@/lib/reading-habit"
@@ -9,14 +8,14 @@ export type FireLevel = "bara" | "kecil" | "besar"
 export type RoomSignals = {
   fire: FireLevel
   deskLamp: boolean
-  parcelOpen: boolean
+  bookPile: boolean
 }
 
 /** For the still image and before the data arrives. */
 export const NEUTRAL_SIGNALS: RoomSignals = {
   fire: "kecil",
   deskLamp: false,
-  parcelOpen: false,
+  bookPile: false,
 }
 
 /** Flame size and glow, 0..1. */
@@ -66,9 +65,6 @@ export function roomSignals(input: {
     fire: fireLevel(input.days, input.today),
     deskLamp:
       meetingsTotal !== null && vocabSeen !== null && meetingsTotal > vocabSeen,
-    parcelOpen: input.trolley > 0,
+    bookPile: input.trolley > 0,
   }
 }
-
-/** No papers on the corkboard; one constant, so an unset prop is not a change on every render. */
-export const NO_NOTES: ReadonlyArray<HighlightColor> = []

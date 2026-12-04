@@ -1,5 +1,4 @@
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router"
-import { PlusIcon } from "lucide-react"
 import {
   type ReactNode,
   useEffect,
@@ -8,16 +7,9 @@ import {
   useRef,
   useState,
 } from "react"
-import {
-  CORKBOARD_FETCH,
-  CORKBOARD_NOTES,
-  CorkboardPanel,
-} from "@/components/lobby/CorkboardPanel"
-import { AdminDeskCard } from "@/components/lobby/AdminDeskCard"
 import { BookDetailPanel } from "@/components/lobby/BookDetailPanel"
 import { ContinueSheet } from "@/components/lobby/ContinueSheet"
 import { Greeting, useGreetingShown } from "@/components/lobby/Greeting"
-import { LibraryMap } from "@/components/lobby/LibraryMap"
 import { ShelfWelcome, ReadingHint } from "@/components/lobby/LobbyBubbles"
 import {
   LobbyScene,
@@ -27,7 +19,6 @@ import { LobbyTopBar } from "@/components/lobby/LobbyTopBar"
 import { PlaceCard } from "@/components/lobby/PlaceCard"
 import { PlaceHint } from "@/components/lobby/PlaceHint"
 import { RecentBooks } from "@/components/lobby/RecentBooks"
-import { TrolleyPanel } from "@/components/lobby/TrolleyPanel"
 import { lobbyHotspots, summarizeLobby } from "@/components/lobby/lobby-data"
 import { usePlaceHint } from "@/components/lobby/place-hint"
 import { type PlaceFacts, placeStatus } from "@/components/lobby/place-status"
@@ -37,12 +28,8 @@ import {
   readRoomSnapshot,
   rememberRoomSnapshot,
 } from "@/components/lobby/room-memory"
-import {
-  readingDaysBetween,
-  roomSignals,
-} from "@/components/lobby/room-signals"
+import { roomSignals } from "@/components/lobby/room-signals"
 import { type HotspotId, spotOf } from "@/components/lobby/scene/layout"
-import { genreHues } from "@/components/lobby/scene/shelf-books"
 import { useAndaSpot } from "@/components/lobby/useAndaSpot"
 import { useSheetHeight } from "@/components/lobby/use-sheet-height"
 import { coverHue } from "@/components/shelf/BookCover"
@@ -51,20 +38,19 @@ import {
   shelfPercentage,
   useLocalShelf,
 } from "@/components/shelf/useLocalShelf"
-import { Button } from "@/components/ui/button"
 import type { Collection, ShelfBook, StorageUsage } from "@/lib/book-types"
-import { pinnedHighlights } from "@/lib/annotations/pinned"
 import { useHighlights } from "@/lib/annotations/highlights-client"
-import { addDays, mondayOf } from "@/lib/dates"
 import { useReadingHabit } from "@/lib/habit/habit-client"
-import { itemOf } from "@/lib/shop/catalog"
-import { useLobbyDecor, useShop } from "@/lib/shop/shop-client"
 import type { SessionUser } from "@/lib/session-types"
+import { monthOf, readingDaysOfMonth } from "@/lib/star-map"
 import { useFinePointer } from "@/lib/use-fine-pointer"
 import { useOnline } from "@/lib/use-online"
 import { useWideScreen } from "@/lib/use-wide-screen"
 import { useMeetingsTotal, useWordMeetings } from "@/lib/vocab/vocab-client"
 import { rememberVocabSeen, useVocabSeen } from "@/lib/vocab/vocab-seen"
+
+/** How many highlights the writing desk's status line counts (a full page shows "20+"). */
+const HIGHLIGHT_COUNT_FETCH = 20
 
 /**
  * The lobby (spec 1D), mounted under /lobby, /shelf, /vocabulary and /settings so the 3D
@@ -86,7 +72,7 @@ export function LobbyStage({
   /** The member's collections, for the book details' checklist. */
   collections: Array<Collection>
   offline: boolean
-  /** Rak Saya or Pengaturan is open over the lobby. */
+  /** A page (Rak Saya, Kosakata, Kebiasaan, Pengaturan) is open over the lobby. */
   popup: boolean
 }) {
   const { kembali } = useSearch({ strict: false })
@@ -97,26 +83,12 @@ export function LobbyStage({
   const wide = useWideScreen()
   const local = useLocalShelf()
   const habit = useReadingHabit()
-  const decor = useLobbyDecor()
-  const shop = useShop()
   const online = useOnline()
   const fine = useFinePointer()
   const words = useWordMeetings()
   const pageRef = useRef<HTMLDivElement>(null)
   const statusId = useId()
-  const highlights = useHighlights(CORKBOARD_FETCH, online && !offline)
-  // The papers on the board: the newest highlights of books still on the shelf.
-  const notes = useMemo(
-    () =>
-      highlights.state.status === "ready"
-        ? pinnedHighlights(
-            highlights.state.highlights,
-            books,
-            CORKBOARD_NOTES
-          ).map(({ highlight }) => highlight.color)
-        : [],
-    [highlights.state, books]
-  )
+  const highlights = useHighlights(HIGHLIGHT_COUNT_FETCH, online && !offline)
   const summary = useMemo(() => summarizeLobby(books), [books])
   const meetingsTotal = useMeetingsTotal()
   const vocabSeen = useVocabSeen()
@@ -137,11 +109,8 @@ export function LobbyStage({
       }),
     [habit.days, habit.today, meetingsTotal, vocabSeen, summary.trolley.length]
   )
-  const hotspots = useMemo(
-    () => lobbyHotspots(summary.counts, summary.finishedCount),
-    [summary]
-  )
-  const showcase = useMemo(
+  const hotspots = useMemo(() => lobbyHotspots(), [])
+  const gallery = useMemo(
     () =>
       summary.finished.map((book) => ({
         id: book.id,
@@ -150,34 +119,28 @@ export function LobbyStage({
       })),
     [summary]
   )
-  // The books on each genre's shelf, the newest added first, by cover colour.
-  const shelves = useMemo(() => {
-    const newest = [...books].sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt)
-    )
-    return genreHues((genre) =>
-      newest
-        .filter((book) => book.genre === genre)
-        .map((book) => coverHue(book.title))
-    )
-  }, [books])
+  // Every book's cover colour, the newest added first, for the bookcase.
+  const shelves = useMemo(
+    () =>
+      [...books]
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((book) => coverHue(book.title)),
+    [books]
+  )
+  // This month's reading days: the stars on the map (spec 3H §3.5).
+  const stars = useMemo(() => {
+    const dates = readingDaysOfMonth(habit.days, habit.today)
+    const today = Number(habit.today.slice(8, 10))
+    return { dates, today: dates.includes(today) ? today : null }
+  }, [habit.days, habit.today])
   const [anda, moveAnda] = useAndaSpot()
   const sceneRef = useRef<LobbySceneHandle>(null)
 
-  // A preview from the shop brings its slot into view beside the panel (plan 3C, decision 5).
-  // Keyed on the item, not its slot: a second item in the same slot recentres after a pan.
-  const previewId = shop.preview
-  useEffect(() => {
-    const slot = previewId ? itemOf(previewId)?.slot : undefined
-    if (slot && wide) sceneRef.current?.showDecor(slot)
-  }, [previewId, wide])
   const searchRef = useRef<HTMLInputElement>(null)
   // What had the focus when a book was picked; "Tutup detail" returns there.
   const openerRef = useRef<HTMLElement | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
-  const [sorting, setSorting] = useState(false)
-  const [corkboard, setCorkboard] = useState(false)
   const [readingHint, setReadingHint] = useState(false)
   const [sceneLive, setSceneLive] = useState(false)
   /** The place whose name card is open (spec 3G §3.1, §3.3). */
@@ -194,15 +157,10 @@ export function LobbyStage({
 
   // A popup opening closes the book's details, or they would come back after
   // it and take its focus. A book picked over a popup stays: popup was on.
-  // The corkboard's dialog closes too, whichever way the popup opened (its own
-  // "Lihat semua" link, the top bar), or it would stay modal over the page.
   const [wasPopup, setWasPopup] = useState(popup)
   if (wasPopup !== popup) {
     setWasPopup(popup)
-    if (popup) {
-      setSelectedId(null)
-      setCorkboard(false)
-    }
+    if (popup) setSelectedId(null)
   }
   const selected = books.find((book) => book.id === selectedId) ?? null
   const refresh = () => void router.invalidate()
@@ -233,15 +191,15 @@ export function LobbyStage({
   // True while a page covers the lobby or once it is gone: a popup or a
   // page opened during the activity ends it (the scene pauses or goes), and
   // the tapped hotspot's page must not open over it.
-  // The scene pauses for a popup or the corkboard's dialog alike.
-  const paused = popup || corkboard
+  // The scene pauses behind a popup.
+  const paused = popup
   // WebGL starts once the lobby shows (a page opened first on a phone hides
   // it) and then stays, only paused behind a page: coming back finds the
   // room as it was left, with no reload and no poster in between.
   const [started3d, setStarted3d] = useState(!popup || wide)
   if (!started3d && (!popup || wide)) setStarted3d(true)
   // Whatever covers the scene closes the card and puts the light out, or
-  // they would come back after it (a popup, or the corkboard however opened).
+  // they would come back after it (a popup).
   const [wasPaused, setWasPaused] = useState(paused)
   if (wasPaused !== paused) {
     setWasPaused(paused)
@@ -266,37 +224,21 @@ export function LobbyStage({
             percent: shelfPercentage(summary.lastRead, local),
           }
         : null,
-      counts: summary.counts,
+      books: books.length,
       trolley: summary.trolley.length,
-      finished: summary.finishedCount,
       savedWords: Object.keys(words).length,
-      weekDays: habitKnown
-        ? readingDaysBetween(habit.days, mondayOf(habit.today), habit.today)
-        : null,
-      recentDays: habitKnown
-        ? readingDaysBetween(habit.days, addDays(habit.today, -6), habit.today)
-        : null,
-      coins: shop.state?.balance ?? null,
+      monthDays: habitKnown ? stars.dates.length : null,
       highlights:
         highlights.state.status === "ready"
           ? {
               count: highlights.state.highlights.length,
-              more: highlights.state.highlights.length >= CORKBOARD_FETCH,
+              more: highlights.state.highlights.length >= HIGHLIGHT_COUNT_FETCH,
             }
           : null,
     }),
-    [
-      summary,
-      local,
-      words,
-      habitKnown,
-      habit.days,
-      habit.today,
-      shop.state,
-      highlights.state,
-    ]
+    [summary, books.length, local, words, habitKnown, stars, highlights.state]
   )
-  // Behind a popup or the corkboard's dialog nothing is picked or lit.
+  // Behind a popup nothing is picked or lit.
   const cardId = paused ? null : chosen
   const hint = usePlaceHint({
     live: sceneLive,
@@ -316,17 +258,18 @@ export function LobbyStage({
   const room = useMemo<RoomSnapshot>(
     () => ({
       ...signals,
-      plant: habit.summary.stage,
-      // All finished books, not only those in the cabinet's slots: a new
-      // one still arrives in the first slot when the cabinet is full.
+      stars: stars.dates.length,
+      month: monthOf(habit.today),
+      // All finished books, not only those on the gallery: a new one still
+      // arrives in the first slot when the gallery is full.
       finished: summary.finishedCount,
     }),
-    [signals, habit.summary.stage, summary.finishedCount]
+    [signals, stars.dates.length, habit.today, summary.finishedCount]
   )
   const roomKnown =
     (habit.status === "ready" || habit.status === "stale") &&
     meetingsTotal !== null
-  // Seen: the live 3D room, not behind a popup or the corkboard's dialog.
+  // Seen: the live 3D room, not behind a popup.
   const roomSeen = sceneLive && !paused && roomKnown
   const momentsPlayed = useRef(false)
   useEffect(() => {
@@ -440,7 +383,7 @@ export function LobbyStage({
     setChosen(null)
   }
 
-  /** What each hotspot opens. */
+  /** What each hotspot opens (spec 3H §3.4). */
   function open(id: HotspotId) {
     if (id === "meja-baca") {
       if (summary.lastRead) {
@@ -451,27 +394,10 @@ export function LobbyStage({
       } else {
         setReadingHint(true)
       }
-    } else if (id === "meja-admin") {
-      setUploading(true)
-    } else if (id === "troli") {
-      setSorting(true)
-    } else if (id === "katalog") {
+    } else if (id === "rak") void navigate({ to: "/shelf" })
+    else if (id === "katalog") {
       void navigate({ to: "/vocabulary", search: { buku: undefined } })
-    } else if (id === "tanaman") {
-      void navigate({ to: "/habits" })
-    } else if (id === "toko") {
-      void navigate({ to: "/shop" })
-    } else if (id === "lemari") {
-      void navigate({ to: "/shelf", search: { koleksi: "selesai" } })
-    } else if (id === "perapian") {
-      void navigate({ to: "/habits", search: { tab: "kilas-balik" } })
-    } else if (id === "papan") {
-      setCorkboard(true)
-    } else if (id === "pintu") {
-      void navigate({ to: "/settings" })
-    } else {
-      void navigate({ to: "/shelf", search: { genre: id } })
-    }
+    } else void navigate({ to: "/habits" })
   }
 
   // Behind a popup the scene says nothing: its words would repeat the page's.
@@ -495,12 +421,10 @@ export function LobbyStage({
         <LobbyScene
           ref={sceneRef}
           hotspots={hotspots}
-          showcase={showcase}
-          plant={habit.summary.stage}
+          gallery={gallery}
+          stars={stars}
           signals={signals}
-          notes={notes}
           shelves={shelves}
-          decor={decor}
           anda={anda}
           bubbles={bubbles}
           highlight={highlight}
@@ -518,7 +442,6 @@ export function LobbyStage({
           onEscapePlace={() => setChosen(null)}
           describing={cardId ? { id: cardId, domId: statusId } : null}
           onLiveChange={setSceneLive}
-          // The corkboard's dialog covers the scene like a route popup.
           paused={paused}
           allow3d={started3d}
         />
@@ -546,16 +469,6 @@ export function LobbyStage({
             aria-label="Panel ruang baca"
             className="lobby-side lobby-overlay"
           >
-            <LibraryMap
-              hotspots={hotspots}
-              anda={anda}
-              interactive={sceneLive}
-              onRecap={() =>
-                void navigate({ to: "/habits", search: { tab: "kilas-balik" } })
-              }
-              onSelect={(id) => sceneRef.current?.showSpot(id)}
-              className="lobby-at-map"
-            />
             {selected && (
               <BookDetailPanel
                 book={selected}
@@ -568,22 +481,19 @@ export function LobbyStage({
                 className="lobby-at-detail"
               />
             )}
-            {/* An empty shelf's greeting points at the desk card's "Bawa
-                buku", where no hotspot label can cover it (owner,
-                2026-11-13); phones greet in the sheet. */}
+            {/* An empty shelf's greeting has its own "Bawa buku"; phones
+                greet in the sheet. */}
             {books.length === 0 && (
-              <ShelfWelcome className="lobby-at-recent lobby-welcome" />
+              <ShelfWelcome
+                className="lobby-at-recent lobby-welcome"
+                onBring={() => setUploading(true)}
+              />
             )}
             <RecentBooks
               books={summary.recent}
               local={local}
               onSelect={select}
               className="lobby-at-recent"
-            />
-            <AdminDeskCard
-              usage={usage}
-              onUpload={() => setUploading(true)}
-              className="lobby-at-admin"
             />
           </aside>
           <ContinueSheet
@@ -596,14 +506,6 @@ export function LobbyStage({
             onChanged={refresh}
             onDeleted={onDeleted}
           />
-          <Button
-            size="icon-lg"
-            aria-label="Bawa buku"
-            className="lobby-add lobby-overlay lg:hidden"
-            onClick={() => setUploading(true)}
-          >
-            <PlusIcon />
-          </Button>
           {hint.shown && !cardId && <PlaceHint fine={fine} onDone={hint.end} />}
           {cardId && (
             <PlaceCard
@@ -618,19 +520,6 @@ export function LobbyStage({
         </>
       )}
       <UploadPanel open={uploading} onOpenChange={setUploading} usage={usage} />
-      <TrolleyPanel
-        open={sorting}
-        onOpenChange={setSorting}
-        books={summary.trolley}
-        onSaved={refresh}
-      />
-      <CorkboardPanel
-        open={corkboard}
-        onOpenChange={setCorkboard}
-        state={highlights.state}
-        books={books}
-        onRetry={highlights.retry}
-      />
     </div>
   )
 }

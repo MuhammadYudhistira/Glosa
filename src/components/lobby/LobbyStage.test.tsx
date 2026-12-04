@@ -10,7 +10,6 @@ import { ROOM_SEEN_KEY } from "@/lib/local/keys"
 import type { SessionUser } from "@/lib/session-types"
 import { stubWideScreen, unstubWideScreen } from "@/test/media"
 import { renderWithRouter } from "@/test/router"
-import { CORKBOARD_FETCH } from "./CorkboardPanel"
 import { isPopupPath } from "./LobbyPopup"
 import { LobbyStage } from "./LobbyStage"
 import { type RoomSnapshot, readRoomSnapshot } from "./room-memory"
@@ -33,8 +32,8 @@ const scene = vi.hoisted(() => ({
     describing?: { id: string; domId: string } | null
     highlight?: string | null
     onLiveChange?: (live: boolean) => void
-    notes?: Array<string>
-    shelves?: Record<string, ReadonlyArray<number>>
+    shelves?: ReadonlyArray<number>
+    stars?: { dates: ReadonlyArray<number>; today: number | null }
     bubbles?: Record<string, unknown>
   } | null,
 }))
@@ -44,7 +43,6 @@ const handle = vi.hoisted(() => ({
   ),
   skip: vi.fn(),
   showSpot: vi.fn(),
-  showDecor: vi.fn(),
   playMoments: vi.fn(),
 }))
 vi.mock("./LobbyScene", async () => {
@@ -70,13 +68,13 @@ vi.mock("./LobbyScene", async () => {
             type="button"
             className="lobby-hotspot"
             aria-describedby={
-              props.describing?.id === "perapian"
+              props.describing?.id === "peta-bintang"
                 ? props.describing.domId
                 : undefined
             }
-            onFocus={() => props.onFocusPlace?.("perapian")}
+            onFocus={() => props.onFocusPlace?.("peta-bintang")}
           >
-            Tempat perapian
+            Tempat peta bintang
           </button>
         </section>
       )
@@ -104,7 +102,6 @@ vi.mock("@/lib/use-fine-pointer", () => ({
 const habit = vi.hoisted(() => ({
   status: "ready",
   days: [] as Array<Record<string, unknown>>,
-  stage: "tunas",
   today: "2026-11-03",
 }))
 vi.mock("@/lib/habit/habit-client", async (importOriginal) => ({
@@ -118,7 +115,7 @@ vi.mock("@/lib/habit/habit-client", async (importOriginal) => ({
       todayDone: false,
       todaySeconds: 0,
       todayGoalSeconds: null,
-      stage: habit.stage,
+      stage: "tunas",
     },
   }),
 }))
@@ -127,6 +124,9 @@ vi.mock("@/lib/vocab/vocab-client", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useMeetingsTotal: () => vocab.total,
 }))
+
+/** One page of highlights, which the writing desk's card says as "20+". */
+const FULL_PAGE = 20
 
 const member: SessionUser = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -200,7 +200,6 @@ describe("LobbyStage", () => {
     handle.playMoments.mockClear()
     habit.status = "ready"
     habit.days = []
-    habit.stage = "tunas"
     habit.today = "2026-11-03"
     vocab.total = 0
     pointer.fine = false
@@ -214,21 +213,32 @@ describe("LobbyStage", () => {
     expect(
       screen.getByRole("heading", { name: "Ruang baca" })
     ).toBeInTheDocument()
-    expect(
-      screen.getByRole("heading", { name: "Denah ruangan" })
-    ).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Denah ruangan" })).toBeNull()
     expect(scene.props).toMatchObject({ paused: false, allow3d: true })
   })
 
-  it("opens Kilas balik from the fireplace and Pengaturan from the door", async () => {
+  it("opens each of the four places' pages", async () => {
     stubWideScreen(true)
     const { router } = renderStage(false)
     await vi.waitFor(() => expect(scene.props).not.toBeNull())
     const activate = scene.props!.onActivate!
-    await act(async () => activate("perapian", { keyboard: true }))
+    await act(async () => activate("rak", { keyboard: true }))
+    expect(router.state.location.pathname).toBe("/shelf")
+    await act(async () => activate("katalog", { keyboard: true }))
+    expect(router.state.location.pathname).toBe("/vocabulary")
+    await act(async () => activate("peta-bintang", { keyboard: true }))
     expect(router.state.location.pathname).toBe("/habits")
-    await act(async () => activate("pintu", { keyboard: true }))
-    expect(router.state.location.pathname).toBe("/settings")
+  })
+
+  it("keeps the reading chair on the lobby with a hint when no book was opened", async () => {
+    stubWideScreen(true)
+    const { router } = renderStage(false)
+    await vi.waitFor(() => expect(scene.props).not.toBeNull())
+    const activate = scene.props!.onActivate!
+    // Sherlock was never opened: a hint over the chair, no page.
+    await act(async () => activate("meja-baca", { keyboard: true }))
+    expect(router.state.location.pathname).toBe("/lobby")
+    expect(scene.props?.bubbles?.["meja-baca"]).toBeDefined()
   })
 
   it("opens the page after Anda's activity, at once from the keyboard, and skips on a second tap", async () => {
@@ -240,10 +250,10 @@ describe("LobbyStage", () => {
     const { router } = renderStage(false)
     await vi.waitFor(() => expect(scene.props).not.toBeNull())
     const activate = scene.props!.onActivate!
-    await act(async () => activate("perapian", { keyboard: false }))
-    expect(handle.perform).toHaveBeenCalledWith("perapian")
+    await act(async () => activate("peta-bintang", { keyboard: false }))
+    expect(handle.perform).toHaveBeenCalledWith("peta-bintang")
     expect(router.state.location.pathname).toBe("/lobby")
-    await act(async () => activate("perapian", { keyboard: false }))
+    await act(async () => activate("peta-bintang", { keyboard: false }))
     expect(handle.skip).toHaveBeenCalledTimes(1)
     await act(async () => finish())
     expect(router.state.location.pathname).toBe("/habits")
@@ -252,9 +262,9 @@ describe("LobbyStage", () => {
     handle.perform.mockClear()
     // Never resolves: the page must not wait for it.
     handle.perform.mockImplementation(() => new Promise<void>(() => undefined))
-    await act(async () => activate("pintu", { keyboard: true }))
-    expect(handle.perform).toHaveBeenCalledWith("pintu", { instant: true })
-    expect(router.state.location.pathname).toBe("/settings")
+    await act(async () => activate("rak", { keyboard: true }))
+    expect(handle.perform).toHaveBeenCalledWith("rak", { instant: true })
+    expect(router.state.location.pathname).toBe("/shelf")
   })
 
   it("a tap on another hotspot skips and opens the newer page only", async () => {
@@ -266,12 +276,12 @@ describe("LobbyStage", () => {
     const { router } = renderStage(false)
     await vi.waitFor(() => expect(scene.props).not.toBeNull())
     const activate = scene.props!.onActivate!
-    await act(async () => activate("perapian", { keyboard: false }))
-    await act(async () => activate("pintu", { keyboard: false }))
+    await act(async () => activate("peta-bintang", { keyboard: false }))
+    await act(async () => activate("rak", { keyboard: false }))
     expect(handle.skip).toHaveBeenCalledTimes(1)
     expect(handle.perform).toHaveBeenCalledTimes(1)
     await act(async () => finish())
-    expect(router.state.location.pathname).toBe("/settings")
+    expect(router.state.location.pathname).toBe("/shelf")
   })
 
   it("the last tap wins: a tap back on the running hotspot opens its page", async () => {
@@ -283,28 +293,26 @@ describe("LobbyStage", () => {
     const { router } = renderStage(false)
     await vi.waitFor(() => expect(scene.props).not.toBeNull())
     const activate = scene.props!.onActivate!
-    await act(async () => activate("perapian", { keyboard: false }))
-    await act(async () => activate("pintu", { keyboard: false }))
-    await act(async () => activate("perapian", { keyboard: false }))
+    await act(async () => activate("peta-bintang", { keyboard: false }))
+    await act(async () => activate("rak", { keyboard: false }))
+    await act(async () => activate("peta-bintang", { keyboard: false }))
     await act(async () => finish())
     expect(router.state.location.pathname).toBe("/habits")
   })
 
-  it("opens nothing over the corkboard dialog when the activity ends", async () => {
+  it("opens nothing over a popup that covers the scene before the activity ends", async () => {
     stubWideScreen(true)
     let finish = () => undefined as void
     handle.perform.mockImplementation(
       () => new Promise<void>((resolve) => (finish = resolve))
     )
-    const { router } = renderStage(false)
+    const { router } = renderWithRouter(<RoutedStage />, "/lobby")
     await vi.waitFor(() => expect(scene.props).not.toBeNull())
     const activate = scene.props!.onActivate!
-    await act(async () => activate("papan", { keyboard: true }))
-    await screen.findByRole("dialog", { name: "Sorotan" })
-    // An activity under way as the dialog covers the scene ends without a page.
-    await act(async () => activate("perapian", { keyboard: false }))
+    await act(async () => activate("peta-bintang", { keyboard: false }))
+    await act(() => router.navigate({ to: "/shelf" }))
     await act(async () => finish())
-    expect(router.state.location.pathname).toBe("/lobby")
+    expect(router.state.location.pathname).toBe("/shelf")
   })
 
   it("opens nothing when the lobby is gone before the activity ends", async () => {
@@ -316,7 +324,7 @@ describe("LobbyStage", () => {
     const { router, unmount } = renderStage(false)
     await vi.waitFor(() => expect(scene.props).not.toBeNull())
     const activate = scene.props!.onActivate!
-    await act(async () => activate("perapian", { keyboard: false }))
+    await act(async () => activate("peta-bintang", { keyboard: false }))
     unmount()
     await act(async () => finish())
     expect(router.state.location.pathname).toBe("/lobby")
@@ -354,84 +362,7 @@ describe("LobbyStage", () => {
     expect(scene.props).toMatchObject({ paused: false, allow3d: true })
   })
 
-  it("opens the highlights dialog from the corkboard, the scene paused behind it", async () => {
-    stubWideScreen(true)
-    renderStage(false)
-    await screen.findByRole("main")
-    expect(scene.props).toMatchObject({ paused: false })
-    await act(async () =>
-      scene.props?.onActivate?.("papan", { keyboard: true })
-    )
-    const dialog = await screen.findByRole("dialog", { name: "Sorotan" })
-    expect(dialog).toBeInTheDocument()
-    expect(scene.props).toMatchObject({ paused: true })
-    fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" }))
-    await vi.waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Sorotan" })).toBeNull()
-    )
-    expect(scene.props).toMatchObject({ paused: false })
-  })
-
-  it("closes the corkboard dialog when its link opens the highlights page", async () => {
-    highlights.state = {
-      status: "ready",
-      highlights: [
-        {
-          id: "h1",
-          bookId: sherlock.id,
-          cfi: "epubcfi(/6/4)",
-          color: "yellow",
-          note: "",
-          excerpt: "x",
-          createdAt: "2026-10-24T08:00:00.000Z",
-        },
-      ],
-    }
-    stubWideScreen(true)
-    const { router } = renderWithRouter(<RoutedStage />, "/lobby")
-    await vi.waitFor(() => expect(scene.props).not.toBeNull())
-    await act(async () =>
-      scene.props?.onActivate?.("papan", { keyboard: true })
-    )
-    const dialog = await screen.findByRole("dialog", { name: "Sorotan" })
-    fireEvent.click(within(dialog).getByRole("link", { name: "Lihat semua" }))
-    await vi.waitFor(() =>
-      expect(router.state.location.pathname).toBe("/highlights")
-    )
-    await vi.waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Sorotan" })).toBeNull()
-    )
-    // Back on the lobby, the dialog does not come back by itself.
-    await act(() => router.navigate({ to: "/lobby" }))
-    expect(await screen.findByRole("main")).toBeInTheDocument()
-    expect(screen.queryByRole("dialog", { name: "Sorotan" })).toBeNull()
-  })
-
-  it("pins the colours of the newest highlights of books still on the shelf", async () => {
-    const mark = (bookId: string, color: string) => ({
-      id: `${bookId}-${color}`,
-      bookId,
-      cfi: "epubcfi(/6/4)",
-      color,
-      note: "",
-      excerpt: "x",
-      createdAt: "2026-10-24T08:00:00.000Z",
-    })
-    highlights.state = {
-      status: "ready",
-      highlights: [
-        mark("gone", "blue"),
-        mark(sherlock.id, "pink"),
-        mark(sherlock.id, "green"),
-      ],
-    }
-    stubWideScreen(true)
-    renderStage(false)
-    await screen.findByRole("main")
-    expect(scene.props?.notes).toEqual(["pink", "green"])
-  })
-
-  it("stands each genre's books on its shelf, the newest added first", async () => {
+  it("gives the scene every book's cover colour, the newest added first", async () => {
     const newer = {
       ...sherlock,
       id: "22222222-2222-4222-8222-222222222222",
@@ -441,7 +372,9 @@ describe("LobbyStage", () => {
     const unsorted = {
       ...sherlock,
       id: "33333333-3333-4333-8333-333333333333",
+      title: "Emma",
       genre: null,
+      createdAt: "2026-10-18T03:00:00+00:00",
     }
     stubWideScreen(true)
     renderWithRouter(
@@ -456,14 +389,36 @@ describe("LobbyStage", () => {
       "/lobby"
     )
     await screen.findByRole("main")
-    expect(scene.props?.shelves?.misteri_thriller).toEqual([
+    expect(scene.props?.shelves).toEqual([
       coverHue(newer.title),
+      coverHue(unsorted.title),
       coverHue(sherlock.title),
     ])
-    expect(scene.props?.shelves?.fiksi_sastra).toEqual([])
   })
 
-  it("greets an empty shelf beside the desk card, not over the room's labels", async () => {
+  it("gives the scene this month's reading days, and today when it is one", async () => {
+    stubWideScreen(true)
+    habit.today = "2026-11-03"
+    habit.days = [
+      { day: "2026-10-31", seconds: 900, goalMinutes: null },
+      { day: "2026-11-01", seconds: 900, goalMinutes: null },
+      { day: "2026-11-03", seconds: 900, goalMinutes: null },
+      { day: "2026-11-02", seconds: 60, goalMinutes: null },
+    ]
+    renderStage(false)
+    await screen.findByRole("main")
+    expect(scene.props?.stars).toEqual({ dates: [1, 3], today: 3 })
+  })
+
+  it("gives the scene no today when today is not a reading day", async () => {
+    stubWideScreen(true)
+    habit.days = [{ day: "2026-11-01", seconds: 900, goalMinutes: null }]
+    renderStage(false)
+    await screen.findByRole("main")
+    expect(scene.props?.stars).toEqual({ dates: [1], today: null })
+  })
+
+  it("greets an empty shelf, whose own button opens the upload panel", async () => {
     stubWideScreen(true)
     renderWithRouter(
       <LobbyStage
@@ -490,7 +445,11 @@ describe("LobbyStage", () => {
       within(side).queryByRole("heading", { name: "Baru Dibuka" })
     ).toBeNull()
     // No hotspot carries it: the labels can never cover it.
-    expect(scene.props?.bubbles?.["meja-admin"]).toBeUndefined()
+    expect(scene.props?.bubbles?.rak).toBeUndefined()
+    fireEvent.click(within(side).getByRole("button", { name: "Bawa buku" }))
+    expect(
+      await screen.findByRole("dialog", { name: "Bawa buku ke rak" })
+    ).toBeInTheDocument()
   })
 
   it("closes the popup when a search result is picked, and shows the book", async () => {
@@ -564,16 +523,6 @@ describe("LobbyStage", () => {
     ).toBeInTheDocument()
   })
 
-  it("shows no 'sudah siap' bubble at the start of a month", async () => {
-    stubWideScreen(true)
-    habit.today = "2026-12-02"
-    habit.days = [{ day: "2026-11-10", seconds: 1800, goalMinutes: null }]
-    renderWithRouter(<RoutedStage />, "/lobby")
-    await vi.waitFor(() => expect(scene.props).not.toBeNull())
-    expect(screen.queryByText(/sudah siap/)).toBeNull()
-    expect(scene.props?.bubbles?.tanaman).toBeUndefined()
-  })
-
   describe("tap-first names (spec 3G)", () => {
     const card = () => document.querySelector<HTMLElement>(".lobby-card")
 
@@ -582,15 +531,15 @@ describe("LobbyStage", () => {
       const { router } = renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
       const tap = scene.props!.onTap!
-      await act(async () => tap("perapian"))
-      expect(card()).toHaveTextContent("Kilas balik")
-      expect(card()).toHaveTextContent("Rangkuman bacaanmu")
-      expect(scene.props!.highlight).toBe("perapian")
+      await act(async () => tap("peta-bintang"))
+      expect(card()).toHaveTextContent("Peta bintang")
+      expect(card()).toHaveTextContent("Kebiasaan dan kilas balik bacaanmu")
+      expect(scene.props!.highlight).toBe("peta-bintang")
       expect(handle.perform).not.toHaveBeenCalled()
       expect(router.state.location.pathname).toBe("/lobby")
 
-      await act(async () => tap("perapian"))
-      expect(handle.perform).toHaveBeenCalledWith("perapian")
+      await act(async () => tap("peta-bintang"))
+      expect(handle.perform).toHaveBeenCalledWith("peta-bintang")
       expect(card()).toBeNull()
       expect(router.state.location.pathname).toBe("/habits")
     })
@@ -600,11 +549,11 @@ describe("LobbyStage", () => {
       renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
       const tap = scene.props!.onTap!
-      await act(async () => tap("perapian"))
-      await act(async () => tap("pintu"))
-      expect(card()).toHaveTextContent("Pengaturan")
-      expect(card()).toHaveTextContent("Akun, tampilan, dan keluar")
-      expect(scene.props!.highlight).toBe("pintu")
+      await act(async () => tap("peta-bintang"))
+      await act(async () => tap("rak"))
+      expect(card()).toHaveTextContent("Rak buku")
+      expect(card()).toHaveTextContent("1 buku")
+      expect(scene.props!.highlight).toBe("rak")
       expect(handle.perform).not.toHaveBeenCalled()
     })
 
@@ -612,13 +561,13 @@ describe("LobbyStage", () => {
       stubWideScreen(false)
       renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
-      await act(async () => scene.props!.onTap!("pintu"))
+      await act(async () => scene.props!.onTap!("rak"))
       expect(card()).not.toBeNull()
       await act(async () => scene.props!.onTap!(null))
       expect(card()).toBeNull()
       expect(scene.props!.highlight).toBeNull()
 
-      await act(async () => scene.props!.onTap!("pintu"))
+      await act(async () => scene.props!.onTap!("rak"))
       await act(async () => scene.props!.onCameraGesture!())
       expect(card()).toBeNull()
     })
@@ -627,14 +576,14 @@ describe("LobbyStage", () => {
       stubWideScreen(false)
       const { router } = renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
-      await act(async () => scene.props!.onTap!("pintu"))
+      await act(async () => scene.props!.onTap!("rak"))
       await act(async () =>
         fireEvent.click(screen.getByRole("button", { name: "Buka" }), {
           detail: 1,
         })
       )
-      expect(handle.perform).toHaveBeenCalledWith("pintu")
-      expect(router.state.location.pathname).toBe("/settings")
+      expect(handle.perform).toHaveBeenCalledWith("rak")
+      expect(router.state.location.pathname).toBe("/shelf")
     })
 
     it("opens at once on a fine pointer, with no card", async () => {
@@ -642,9 +591,9 @@ describe("LobbyStage", () => {
       stubWideScreen(true)
       const { router } = renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
-      await act(async () => scene.props!.onTap!("pintu"))
+      await act(async () => scene.props!.onTap!("rak"))
       expect(card()).toBeNull()
-      expect(router.state.location.pathname).toBe("/settings")
+      expect(router.state.location.pathname).toBe("/shelf")
     })
 
     it("skips instead of showing a card while Anda is on the way, and keeps the lit place", async () => {
@@ -656,15 +605,15 @@ describe("LobbyStage", () => {
       const { router } = renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
       await act(async () =>
-        scene.props!.onActivate!("perapian", { keyboard: false })
+        scene.props!.onActivate!("peta-bintang", { keyboard: false })
       )
-      expect(scene.props!.highlight).toBe("perapian")
-      await act(async () => scene.props!.onTap!("pintu"))
+      expect(scene.props!.highlight).toBe("peta-bintang")
+      await act(async () => scene.props!.onTap!("rak"))
       expect(handle.skip).toHaveBeenCalledTimes(1)
       expect(card()).toBeNull()
-      expect(scene.props!.highlight).toBe("pintu")
+      expect(scene.props!.highlight).toBe("rak")
       await act(async () => finish())
-      expect(router.state.location.pathname).toBe("/settings")
+      expect(router.state.location.pathname).toBe("/shelf")
       expect(scene.props!.highlight).toBeNull()
     })
 
@@ -673,8 +622,8 @@ describe("LobbyStage", () => {
       stubWideScreen(true)
       renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
-      await act(async () => scene.props!.onHover!("toko"))
-      expect(scene.props!.highlight).toBe("toko")
+      await act(async () => scene.props!.onHover!("katalog"))
+      expect(scene.props!.highlight).toBe("katalog")
       expect(card()).toBeNull()
       await act(async () => scene.props!.onHover!(null))
       expect(scene.props!.highlight).toBeNull()
@@ -685,12 +634,12 @@ describe("LobbyStage", () => {
       stubWideScreen(true)
       renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
-      await act(async () => scene.props!.onFocusPlace!("perapian"))
-      expect(card()).toHaveTextContent("Kilas balik")
-      expect(scene.props!.highlight).toBe("perapian")
-      const status = screen.getByText("Rangkuman bacaanmu")
+      await act(async () => scene.props!.onFocusPlace!("peta-bintang"))
+      expect(card()).toHaveTextContent("Peta bintang")
+      expect(scene.props!.highlight).toBe("peta-bintang")
+      const status = screen.getByText("Kebiasaan dan kilas balik bacaanmu")
       expect(scene.props!.describing).toEqual({
-        id: "perapian",
+        id: "peta-bintang",
         domId: status.id,
       })
     })
@@ -703,26 +652,22 @@ describe("LobbyStage", () => {
       renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
       await act(async () =>
-        scene.props!.onActivate!("perapian", { keyboard: false })
+        scene.props!.onActivate!("peta-bintang", { keyboard: false })
       )
-      await act(async () => scene.props!.onFocusPlace!("pintu"))
+      await act(async () => scene.props!.onFocusPlace!("rak"))
       expect(card()).toBeNull()
     })
 
-    it("forgets the lit place when the corkboard opens, so it is dark once it closes", async () => {
+    it("forgets the lit place when a popup opens, so it is dark once it closes", async () => {
       pointer.fine = true
       stubWideScreen(true)
-      renderStage(false)
+      const { router } = renderWithRouter(<RoutedStage />, "/lobby")
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
-      await act(async () => scene.props!.onHover!("toko"))
-      await act(async () =>
-        scene.props!.onActivate!("papan", { keyboard: true })
-      )
-      const dialog = await screen.findByRole("dialog", { name: "Sorotan" })
-      fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" }))
-      await vi.waitFor(() =>
-        expect(screen.queryByRole("dialog", { name: "Sorotan" })).toBeNull()
-      )
+      await act(async () => scene.props!.onHover!("katalog"))
+      expect(scene.props!.highlight).toBe("katalog")
+      await act(() => router.navigate({ to: "/shelf" }))
+      expect(scene.props!.highlight).toBeNull()
+      await act(() => router.navigate({ to: "/lobby" }))
       expect(scene.props!.highlight).toBeNull()
     })
 
@@ -735,20 +680,20 @@ describe("LobbyStage", () => {
       const { router } = renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
       await act(async () =>
-        scene.props!.onActivate!("perapian", { keyboard: false })
+        scene.props!.onActivate!("peta-bintang", { keyboard: false })
       )
       expect(scene.props!.highlight).toBeNull()
       expect(router.state.location.pathname).toBe("/lobby")
       // A real scene failure is visible in the console, naming the place.
       expect(warn).toHaveBeenCalledTimes(1)
-      expect(String(warn.mock.calls[0][0])).toContain("perapian")
+      expect(String(warn.mock.calls[0][0])).toContain("peta-bintang")
       warn.mockRestore()
       // Nothing is left running: the next tap starts afresh.
       handle.perform.mockImplementation(() => Promise.resolve())
       await act(async () =>
-        scene.props!.onActivate!("pintu", { keyboard: false })
+        scene.props!.onActivate!("rak", { keyboard: false })
       )
-      expect(router.state.location.pathname).toBe("/settings")
+      expect(router.state.location.pathname).toBe("/shelf")
     })
 
     it("still opens the page from the keyboard when Anda's pose fails", async () => {
@@ -758,10 +703,8 @@ describe("LobbyStage", () => {
       )
       const { router } = renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
-      await act(async () =>
-        scene.props!.onActivate!("pintu", { keyboard: true })
-      )
-      expect(router.state.location.pathname).toBe("/settings")
+      await act(async () => scene.props!.onActivate!("rak", { keyboard: true }))
+      expect(router.state.location.pathname).toBe("/shelf")
     })
 
     it("shows the hint once, until a first tap, and remembers it", async () => {
@@ -773,7 +716,7 @@ describe("LobbyStage", () => {
       expect(
         screen.getByText("Ketuk benda untuk melihat namanya")
       ).toBeVisible()
-      await act(async () => scene.props!.onTap!("pintu"))
+      await act(async () => scene.props!.onTap!("rak"))
       expect(screen.queryByText(/untuk melihat namanya/)).toBeNull()
       expect(localStorage.getItem("glosa:place-hint-seen")).toBe("1")
     })
@@ -792,7 +735,7 @@ describe("LobbyStage", () => {
       stubWideScreen(true)
       renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
-      await act(async () => scene.props!.onFocusPlace!("perapian"))
+      await act(async () => scene.props!.onFocusPlace!("peta-bintang"))
       expect(card()).not.toBeNull()
       // To the card's Buka, or nowhere (another window, a press on plain text): it stays.
       const open = screen.getByRole("button", { name: "Buka" })
@@ -800,7 +743,7 @@ describe("LobbyStage", () => {
       await act(async () => scene.props!.onLeavePlace!(null))
       expect(card()).not.toBeNull()
       // Anywhere else: it goes, and the place's light with it.
-      const [other] = screen.getAllByRole("button", { name: "Bawa buku" })
+      const other = screen.getByLabelText("Cari di rakmu")
       await act(async () => scene.props!.onLeavePlace!(other))
       expect(card()).toBeNull()
       expect(scene.props!.highlight).toBeNull()
@@ -810,10 +753,10 @@ describe("LobbyStage", () => {
       stubWideScreen(false)
       renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
-      await act(async () => scene.props!.onFocusPlace!("perapian"))
+      await act(async () => scene.props!.onFocusPlace!("peta-bintang"))
       const open = screen.getByRole("button", { name: "Buka" })
       act(() => open.focus())
-      act(() => screen.getAllByRole("button", { name: "Bawa buku" })[0].focus())
+      act(() => screen.getByLabelText("Cari di rakmu").focus())
       expect(card()).toBeNull()
     })
 
@@ -821,11 +764,11 @@ describe("LobbyStage", () => {
       stubWideScreen(false)
       renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
-      await act(async () => scene.props!.onFocusPlace!("perapian"))
+      await act(async () => scene.props!.onFocusPlace!("peta-bintang"))
       await act(async () => scene.props!.onEscapePlace!())
       expect(card()).toBeNull()
 
-      const place = screen.getByRole("button", { name: "Tempat perapian" })
+      const place = screen.getByRole("button", { name: "Tempat peta bintang" })
       act(() => place.focus())
       expect(card()).not.toBeNull()
       const open = screen.getByRole("button", { name: "Buka" })
@@ -838,8 +781,8 @@ describe("LobbyStage", () => {
       expect(place).toHaveFocus()
     })
 
-    it("says on the plant's and the fireplace's cards how many days were read", async () => {
-      // 2026-11-03 is a Tuesday: this week is Monday 2 and Tuesday 3.
+    it("says on the star map's card how many days were read this month", async () => {
+      // 2026-11-03 is a Tuesday: this month's reading days are 1, 2 and 3.
       habit.days = ["2026-10-31", "2026-11-01", "2026-11-02", "2026-11-03"].map(
         (day) => ({ day, seconds: 900, goalMinutes: null })
       )
@@ -847,17 +790,34 @@ describe("LobbyStage", () => {
       stubWideScreen(false)
       renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
-      await act(async () => scene.props!.onFocusPlace!("tanaman"))
-      expect(card()).toHaveTextContent("Kebiasaan baca")
-      expect(card()).toHaveTextContent("2 hari baca minggu ini")
-      await act(async () => scene.props!.onFocusPlace!("perapian"))
-      expect(card()).toHaveTextContent("4 dari 7 hari terakhir kamu membaca")
+      await act(async () => scene.props!.onFocusPlace!("peta-bintang"))
+      expect(card()).toHaveTextContent("Peta bintang")
+      expect(card()).toHaveTextContent("3 hari membaca bulan ini")
     })
 
-    it("says a full page of highlights as more on the corkboard's card", async () => {
+    it("says the shelf's books and the books still without a genre on the bookcase's card", async () => {
+      stubWideScreen(false)
+      renderWithRouter(
+        <LobbyStage
+          collections={[]}
+          user={member}
+          books={[sherlock, { ...sherlock, id: "x", genre: null }]}
+          usage={usage}
+          offline={false}
+          popup={false}
+        />,
+        "/lobby"
+      )
+      await vi.waitFor(() => expect(scene.props).not.toBeNull())
+      await act(async () => scene.props!.onFocusPlace!("rak"))
+      expect(card()).toHaveTextContent("Rak buku")
+      expect(card()).toHaveTextContent("2 buku · 1 belum diberi genre")
+    })
+
+    it("says a full page of highlights as more on the writing desk's card", async () => {
       highlights.state = {
         status: "ready",
-        highlights: Array.from({ length: CORKBOARD_FETCH }, (_, i) => ({
+        highlights: Array.from({ length: FULL_PAGE }, (_, i) => ({
           id: `h${i}`,
           bookId: sherlock.id,
           cfi: "epubcfi(/6/4)",
@@ -870,20 +830,18 @@ describe("LobbyStage", () => {
       stubWideScreen(false)
       renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
-      await act(async () => scene.props!.onFocusPlace!("papan"))
-      expect(card()).toHaveTextContent("Sorotan")
-      expect(card()).toHaveTextContent(`${CORKBOARD_FETCH}+ sorotan`)
+      await act(async () => scene.props!.onFocusPlace!("katalog"))
+      expect(card()).toHaveTextContent("Meja tulis")
+      expect(card()).toHaveTextContent(`${FULL_PAGE}+ sorotan`)
     })
 
     it("takes the keyboard straight to the page and clears the card", async () => {
       stubWideScreen(false)
       renderStage(false)
       await vi.waitFor(() => expect(scene.props).not.toBeNull())
-      await act(async () => scene.props!.onTap!("pintu"))
-      await act(async () =>
-        scene.props!.onActivate!("pintu", { keyboard: true })
-      )
-      expect(handle.perform).toHaveBeenCalledWith("pintu", { instant: true })
+      await act(async () => scene.props!.onTap!("rak"))
+      await act(async () => scene.props!.onActivate!("rak", { keyboard: true }))
+      expect(handle.perform).toHaveBeenCalledWith("rak", { instant: true })
       expect(card()).toBeNull()
     })
   })
@@ -893,8 +851,9 @@ describe("LobbyStage", () => {
     const now: RoomSnapshot = {
       fire: "kecil",
       deskLamp: false,
-      parcelOpen: false,
-      plant: "tunas",
+      bookPile: false,
+      stars: 1,
+      month: "2026-11",
       finished: 0,
     }
     const read = [{ day: "2026-11-02", seconds: 900, goalMinutes: null }]
@@ -971,9 +930,12 @@ describe("LobbyStage", () => {
       habit.days = read
       renderStage(false)
       await goLive()
-      habit.stage = "daun"
+      habit.days = [
+        ...read,
+        { day: "2026-11-03", seconds: 900, goalMinutes: null },
+      ]
       await goLive()
-      expect(readRoomSnapshot()).toEqual({ ...now, plant: "daun" })
+      expect(readRoomSnapshot()).toEqual({ ...now, stars: 2 })
       expect(handle.playMoments).not.toHaveBeenCalled()
     })
   })

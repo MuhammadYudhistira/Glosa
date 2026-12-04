@@ -4,10 +4,6 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js"
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js"
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
-import type { HighlightColor } from "@/lib/annotations/types"
-import type { PlantStage } from "@/lib/reading-habit"
-import { SLOT_IDS } from "@/lib/shop/catalog"
-import type { Placements } from "@/lib/shop/types"
 import {
   type LightRig,
   type Mood,
@@ -23,20 +19,10 @@ import {
 } from "../room-memory"
 import { NEUTRAL_SIGNALS, type RoomSignals } from "../room-signals"
 import { ACTIVITY_OF, facingOf, seatOf } from "./activities"
-import { DECOR_BUILDERS, buildDecor } from "./decor"
 import { createFrameLoop, moving, viewMoved } from "./frame-loop"
-import { type Glow, buildFurniture } from "./furniture"
 import { buildHighlight } from "./highlight"
 import { createKit } from "./kit"
-import {
-  type HotspotId,
-  type Point2,
-  ROOM,
-  type ShowcaseBook,
-  decorBlockers,
-  spotOf,
-} from "./layout"
-import { type ModelSet, loadModels } from "./models"
+import { type HotspotId, type Point2, ROOM, spotOf } from "./layout"
 import { MOMENT_SECONDS, easeOut } from "./moment"
 import { createMotion, endActivityOnPause } from "./motion"
 import { buildPeople } from "./people"
@@ -55,11 +41,6 @@ import {
 } from "./projection"
 import { MEASURE_MS, type Quality, nextQuality } from "./quality"
 import { buildRoom } from "./room"
-import { buildPlant } from "./plant"
-import type { GenreHues } from "./shelf-books"
-import { buildShelves } from "./shelves"
-import { buildShowcase } from "./showcase"
-import { buildSkyline } from "./skyline"
 
 /**
  * normal: the lobby. still: the poster image (high-tier look, one frame).
@@ -87,6 +68,9 @@ export type StageOptions = {
   mood?: Mood
 }
 
+/** A finished book on the gallery: its cover, or a coloured face without one. */
+export type GalleryBook = { id: string; coverUrl: string | null; hue: number }
+
 export type Stage = {
   /** How many books stand on the shelves (budget: 15,000). */
   books: number
@@ -108,18 +92,14 @@ export type Stage = {
   setHighlight: (id: HotspotId | null) => void
   /** Stops the animation behind a popup; it goes on from the same moment (spec 1F §4.5). */
   setPaused: (paused: boolean) => void
-  /** The finished books in the display cabinet (spec Tahap 3 §4.5). */
-  setShowcase: (books: ReadonlyArray<ShowcaseBook>) => void
-  /** The habit plant's stage (spec 3B §4.1). */
-  setPlant: (stage: PlantStage) => void
-  /** The shop's items in their slots (spec 3C §6.3). */
-  setDecor: (placed: Placements) => void
-  /** The fire, the desk lamp and the parcel box show the member's reading (spec 3F §3.6). */
+  /** Every book's cover hue, newest first (spec 3H §3.5). */
+  setShelves: (hues: ReadonlyArray<number>) => void
+  /** The newest finished books, at most GALLERY_SLOTS (spec 3H §3.3). */
+  setGallery: (books: ReadonlyArray<GalleryBook>) => void
+  /** This month's reading days (dates), and today's date when today is one of them. */
+  setStars: (dates: ReadonlyArray<number>, today: number | null) => void
+  /** The fire, the desk lamp and the book pile show the member's reading (spec 3H §3.6). */
   setSignals: (signals: RoomSignals) => void
-  /** The corkboard's papers, one per newest highlight (spec 3F §3.2). */
-  setNotes: (colors: ReadonlyArray<HighlightColor>) => void
-  /** The genre shelves' books, by cover colour, newest first (spec 3F §3.2). */
-  setShelves: (hues: GenreHues) => void
   /** Day, dusk or night: blends over 3 seconds while animating, else at once. */
   setMood: (mood: Mood) => void
   /**
@@ -128,6 +108,9 @@ export type Stage = {
    * ("diam", a still image, behind a popup) it already shows how it is now.
    */
   playMoments: (from: RoomSnapshot, changes: ReadonlyArray<RoomChange>) => void
+  /** Plays the intro from outside (spec 3H §4.1); resolves when it ends or is skipped. Resolves at once where nothing moves. */
+  playIntro: () => Promise<void>
+  skipIntro: () => void
   dispose: () => void
 }
 
@@ -157,8 +140,8 @@ function disposeTree(root: THREE.Object3D) {
 }
 
 /**
- * The 3D study (spec 3F §3). Rejects when WebGL cannot be created or the
- * models do not load; the lobby then stays a still image.
+ * The 3D study (spec 3H §3). Rejects when WebGL cannot be created or the
+ * scene cannot be built; the lobby then stays a still image.
  */
 export async function createStage(options: StageOptions): Promise<Stage> {
   const { host, mode } = options
@@ -179,8 +162,7 @@ export async function createStage(options: StageOptions): Promise<Stage> {
 
   // A build that fails part-way must not leave the canvas and context behind.
   try {
-    const models = await loadModels()
-    return buildStage(options, renderer, quality, models)
+    return buildStage(options, renderer, quality)
   } catch (error) {
     renderer.dispose()
     renderer.forceContextLoss()
@@ -192,15 +174,12 @@ export async function createStage(options: StageOptions): Promise<Stage> {
 function buildStage(
   options: StageOptions,
   renderer: THREE.WebGLRenderer,
-  initial: Quality,
-  models: ModelSet
+  initial: Quality
 ): Stage {
   const { host, mode } = options
   let quality = initial
   const fancy = mode !== "test"
   const canvas = renderer.domElement
-  // The still image is drawn with everything the high tier has.
-  const withLights = fancy && (mode === "still" || initial === "tinggi")
 
   const scene = new THREE.Scene()
   const background = new THREE.Color(mode === "test" ? "#ff00ff" : "#1b120c")
@@ -265,48 +244,33 @@ function buildStage(
   }
 
   // A build that throws part-way frees what it made before createStage's
-  // catch drops the context (the furniture's textures, merged geometry,
-  // the bloom targets and the shadow map).
+  // catch drops the context (merged geometry, the bloom targets and the
+  // shadow map).
   const built = (() => {
-    const parts: Array<{ dispose: () => void }> = []
-    const keep = <T extends { dispose: () => void }>(part: T): T => {
-      parts.push(part)
-      return part
-    }
     try {
       const kit = createKit(scene)
-      const room = buildRoom(kit, models)
       return {
-        room,
-        skyline: buildSkyline(kit),
-        furniture: buildFurniture(kit, models, withLights),
-        shelves: keep(buildShelves(kit)),
-        showcase: keep(buildShowcase(kit, models, () => requestRender())),
-        plant: keep(buildPlant(kit, () => requestRender())),
-        decor: keep(
-          buildDecor(
-            scene,
-            models,
-            () => requestRender(),
-            // Shop items move briefly when placed (spec 3F §3.6), only
-            // where the lobby moves at all and not behind a popup.
-            () => animates() && !paused
-          )
-        ),
+        room: buildRoom(kit),
         people: buildPeople(kit, options.anda),
       }
     } catch (error) {
-      for (const part of parts) part.dispose()
       releaseScene()
       throw error
     }
   })()
-  const { room, skyline, furniture, shelves, showcase, plant, decor, people } =
-    built
+  const { people } = built
   const motion = createMotion(people)
   motion.update(0, 0)
   // The still image (mode "still") and the camera-bounds test have no rings.
   const highlight = mode === "normal" ? buildHighlight(scene) : null
+
+  // What the room shows, kept for Task 9 (the shelves, the gallery and the
+  // star map are built then); the setters only store and ask for a frame.
+  const shown = {
+    shelfHues: [] as ReadonlyArray<number>,
+    gallery: [] as ReadonlyArray<GalleryBook>,
+    stars: { dates: [] as ReadonlyArray<number>, today: null as number | null },
+  }
 
   let signals: RoomSignals = NEUTRAL_SIGNALS
   /** The moment of change under way: the room it starts from, and how far it is (0..1). */
@@ -329,33 +293,9 @@ function buildStage(
       centre.y + rig.sunPosition[1],
       centre.z + rig.sunPosition[2]
     )
-    for (const lamp of furniture.lamps) lamp.intensity = rig.lamps * 1.6
-    decor.setLamps(rig.lamps)
-    // In a moment of change, what changed comes in from the last visit's room.
-    const { fire, desk, lid } = signalLevels(
-      signals,
-      moment && { ...moment, k: easeOut(moment.t) }
-    )
-    furniture.fire.intensity = fire * 2
-    if (furniture.deskLight) furniture.deskLight.intensity = desk * 1.6
-    // How lit each kind of glow is: the fire and the desk lamp follow the
-    // signals, the reading lamps the mood.
-    const levels: Record<Glow["kind"], number> = {
-      fire,
-      desk,
-      lamps: rig.lamps,
-    }
-    for (const { material, max, kind } of furniture.emissives) {
-      const level = levels[kind]
-      material.emissiveIntensity = max * level
-      // An unlit flame or bulb is not drawn at all.
-      material.visible = level > 0.02
-    }
-    for (const flame of furniture.flames) flame.scale.y = fire
-    for (const flap of furniture.flaps) {
-      flap.rotation.x = flap.userData.side * 1.9 * lid
-    }
-    skyline.setCity(rig.city)
+    // In a moment of change, what changed comes in from the last visit's
+    // room. The fire, the lamps and the pile are wired in Task 9.
+    signalLevels(signals, moment && { ...moment, k: easeOut(moment.t) })
     renderer.toneMappingExposure = rig.exposure
   }
 
@@ -429,11 +369,8 @@ function buildStage(
     renderer.setPixelRatio(pixelRatio(next, mode))
     bloom.enabled = fancy && next === "tinggi"
     controls.enableDamping = animates()
-    // Shadows and point lights belong to the high tier (spec 3F §3.5).
+    // Shadows belong to the high tier (spec 3F §3.5); the point lights join them in Task 9.
     key.castShadow = fancy && next === "tinggi"
-    for (const lamp of furniture.lamps) lamp.visible = next === "tinggi"
-    furniture.fire.visible = next === "tinggi"
-    if (furniture.deskLight) furniture.deskLight.visible = next === "tinggi"
     // The loop stops at "diam": "Anda" must not stay frozen mid-walk or
     // mid-activity, nor the light mid-blend.
     if (next === "diam") {
@@ -441,7 +378,6 @@ function buildStage(
       motion.skip()
       finishBlend()
       finishMoment()
-      decor.rest()
     }
     resize()
     options.onQuality(next)
@@ -481,28 +417,23 @@ function buildStage(
       relight = true
     }
     if (relight) applyRig(current)
-    const growing = plant.update(dt)
-    const arriving = showcase.update(dt)
     motion.update(clock, dt)
     gliding = false
     controls.update()
-    const decorMoving = decor.update()
     measure(now)
     return moving({
       walking: motion.walking(),
       panning: gliding,
       blending: blend < 1,
       measuring,
-      decor: decorMoving,
+      decor: false,
       acting: motion.acting(),
-      moment: moment !== null || growing || arriving,
+      moment: moment !== null,
     })
   }
 
   /** Ends a moment of change at once: the room as it is now. */
   function finishMoment() {
-    plant.rest()
-    showcase.rest()
     if (!moment) return
     moment = null
     applyRig(current)
@@ -594,22 +525,24 @@ function buildStage(
   document.addEventListener("visibilitychange", onVisibility)
   canvas.addEventListener("webglcontextlost", onContextLost)
 
-  // The still image shows a sprout (plan 3B, decision 5).
-  plant.set("tunas")
   // The clock's timer last of all: nothing after it can throw and leave it running.
   let moodTimer = setTimeout(rollMood, msUntilNextMood(new Date()))
 
   return {
     get books() {
-      return shelves.count
+      return shown.shelfHues.length
     },
     setMood,
-    setNotes(colors) {
-      room.setNotes(colors)
+    setShelves(hues) {
+      shown.shelfHues = hues
       requestRender()
     },
-    setShelves(hues) {
-      shelves.set(hues)
+    setGallery(books) {
+      shown.gallery = books
+      requestRender()
+    },
+    setStars(dates, today) {
+      shown.stars = { dates, today }
       requestRender()
     },
     setSignals(next) {
@@ -654,27 +587,13 @@ function buildStage(
       if (!animates() || paused || changes.length === 0) return
       moment = { from: start, changes: [...changes], t: 0 }
       applyRig(current)
-      if (changes.includes("plant")) plant.grow()
-      if (changes.includes("showcase")) showcase.arrive()
       // Wakes the loop: it runs until the moment is over (Activity.moment).
       requestRender()
     },
-    setPlant(stage) {
-      plant.set(stage)
+    playIntro() {
+      return Promise.resolve()
     },
-    setDecor(placed) {
-      decor.set(placed)
-      // Anda walks around the placed items that stand on the floor.
-      const filled = SLOT_IDS.filter((slot) => {
-        const id = placed[slot]
-        return id !== undefined && Object.hasOwn(DECOR_BUILDERS, id)
-      })
-      motion.setExtraBlockers(decorBlockers(filled))
-      requestRender()
-    },
-    setShowcase(list) {
-      showcase.set(list)
-    },
+    skipIntro() {},
     setPaused(next) {
       if (next === paused) return
       paused = next
@@ -698,13 +617,8 @@ function buildStage(
       canvas.removeEventListener("webglcontextlost", onContextLost)
       controls.removeEventListener("change", onControlsChange)
       controls.dispose()
-      shelves.dispose()
-      showcase.dispose()
-      plant.dispose()
-      decor.dispose()
       highlight?.dispose()
       releaseScene()
-      models.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
       canvas.remove()

@@ -9,8 +9,8 @@ import {
 
 /** The accent colour (styles.css: --color-mint). */
 const RING_COLOR = new THREE.Color("#2fe0b8")
-/** Just above the floor, so the ring never fights the floor's own surface. */
-const RING_Y = 0.03
+/** A ring's own height already sits just above its floor (ring-spots.ts), so it never fights the floor's surface; the bright ring a little above that. */
+const STRONG_LIFT = 0.005
 /** Every usable place's ring: thin, still, quiet (spec 3G §3.4). */
 const DIM_OPACITY = 0.4
 const STRONG_OPACITY = 1
@@ -80,7 +80,7 @@ export function buildHighlight(scene: THREE.Scene): Highlight {
   dim.frustumCulled = false
   const matrix = new THREE.Matrix4()
   RING_SPOTS.forEach(({ at }, i) => {
-    dim.setMatrixAt(i, matrix.makeTranslation(at[0], RING_Y, at[1]))
+    dim.setMatrixAt(i, matrix.makeTranslation(at[0], at[1], at[2]))
   })
   dim.instanceMatrix.needsUpdate = true
 
@@ -100,7 +100,7 @@ export function buildHighlight(scene: THREE.Scene): Highlight {
       if (id === lit) return false
       lit = id
       const at = id ? spots.get(id) : undefined
-      if (at) strong.position.set(at[0], RING_Y + 0.005, at[1])
+      if (at) strong.position.set(at[0], at[1] + STRONG_LIFT, at[2])
       strong.visible = at !== undefined
       return true
     },

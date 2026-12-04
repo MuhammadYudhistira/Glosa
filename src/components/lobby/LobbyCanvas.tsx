@@ -1,13 +1,15 @@
 import { useEffect, useRef } from "react"
-import type { HighlightColor } from "@/lib/annotations/types"
-import type { PlantStage } from "@/lib/reading-habit"
-import type { Placements } from "@/lib/shop/types"
-import { NO_NOTES, type RoomSignals } from "./room-signals"
-import type { HotspotId, Point2, ShowcaseBook } from "./scene/layout"
+import type { RoomSignals } from "./room-signals"
+import type { HotspotId, Point2 } from "./scene/layout"
 import type { View, Viewport } from "./scene/projection"
 import type { Quality } from "./scene/quality"
-import { EMPTY_HUES, type GenreHues } from "./scene/shelf-books"
-import type { Stage } from "./scene/stage"
+import type { GalleryBook, Stage } from "./scene/stage"
+
+/** This month's reading days, and today's date when today is one of them. */
+export type StarDays = { dates: ReadonlyArray<number>; today: number | null }
+
+/** Nothing yet: one constant, so an unset prop is not a change on every render. */
+const NO_HUES: ReadonlyArray<number> = []
 
 /**
  * The 3D scene. three.js arrives in its own chunk, loaded only here (spec 1D
@@ -19,12 +21,10 @@ export function LobbyCanvas({
   test,
   anda,
   paused,
-  showcase,
-  plant,
+  gallery,
+  stars,
   signals,
-  notes = NO_NOTES,
-  shelves = EMPTY_HUES,
-  decor,
+  shelves = NO_HUES,
   highlight = null,
   onReady,
   onView,
@@ -37,19 +37,14 @@ export function LobbyCanvas({
   anda: Point2
   /** Behind a popup: the stage keeps its last frame (spec 1F §4.5). */
   paused: boolean
-  /** The finished books for the display cabinet. */
-  showcase: ReadonlyArray<ShowcaseBook>
-  /** The habit plant's stage. */
-  plant: PlantStage
+  /** The newest finished books, for the gallery. */
+  gallery: ReadonlyArray<GalleryBook>
+  /** This month's reading days: the stars on the map. */
+  stars: StarDays
   /** What the room shows about the member's reading. */
   signals: RoomSignals
-  /** The colours of the corkboard's papers, newest highlight first. */
-  notes?: ReadonlyArray<HighlightColor>
-  /** Per genre, the colours of its books' covers, the newest first. */
-  shelves?: GenreHues
-  /** The shop's items, placed or tried on. */
-  /** `null` while the shop state is not known yet: the stage is left as is. */
-  decor: Placements | null
+  /** Every book's cover hue, the newest first. */
+  shelves?: ReadonlyArray<number>
   /** The place whose floor ring is bright (spec 3G §3.4). */
   highlight?: HotspotId | null
   onReady: (stage: Stage) => void
@@ -61,12 +56,10 @@ export function LobbyCanvas({
   const stageRef = useRef<Stage | null>(null)
   const andaRef = useRef(anda)
   const pausedRef = useRef(paused)
-  const showcaseRef = useRef(showcase)
-  const plantRef = useRef(plant)
+  const galleryRef = useRef(gallery)
+  const starsRef = useRef(stars)
   const signalsRef = useRef(signals)
-  const notesRef = useRef(notes)
   const shelvesRef = useRef(shelves)
-  const decorRef = useRef(decor)
   const highlightRef = useRef(highlight)
   const callbacks = useRef({ onReady, onView, onQuality, onFail })
   const initial = useRef({ quality, test })
@@ -102,13 +95,11 @@ export function LobbyCanvas({
           return
         }
         stage.setPaused(pausedRef.current)
-        stage.setShowcase(showcaseRef.current)
-        stage.setPlant(plantRef.current)
+        stage.setGallery(galleryRef.current)
+        stage.setStars(starsRef.current.dates, starsRef.current.today)
         stage.setSignals(signalsRef.current)
-        stage.setNotes(notesRef.current)
         stage.setShelves(shelvesRef.current)
         stage.setHighlight(highlightRef.current)
-        if (decorRef.current) stage.setDecor(decorRef.current)
         stageRef.current = stage
         callbacks.current.onReady(stage)
       })
@@ -135,14 +126,14 @@ export function LobbyCanvas({
   }, [paused])
 
   useEffect(() => {
-    showcaseRef.current = showcase
-    stageRef.current?.setShowcase(showcase)
-  }, [showcase])
+    galleryRef.current = gallery
+    stageRef.current?.setGallery(gallery)
+  }, [gallery])
 
   useEffect(() => {
-    plantRef.current = plant
-    stageRef.current?.setPlant(plant)
-  }, [plant])
+    starsRef.current = stars
+    stageRef.current?.setStars(stars.dates, stars.today)
+  }, [stars])
 
   useEffect(() => {
     signalsRef.current = signals
@@ -150,19 +141,9 @@ export function LobbyCanvas({
   }, [signals])
 
   useEffect(() => {
-    notesRef.current = notes
-    stageRef.current?.setNotes(notes)
-  }, [notes])
-
-  useEffect(() => {
     shelvesRef.current = shelves
     stageRef.current?.setShelves(shelves)
   }, [shelves])
-
-  useEffect(() => {
-    decorRef.current = decor
-    if (decor) stageRef.current?.setDecor(decor)
-  }, [decor])
 
   useEffect(() => {
     highlightRef.current = highlight

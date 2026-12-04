@@ -1,10 +1,10 @@
 import { render } from "@testing-library/react"
+import type { ComponentProps } from "react"
 import { describe, expect, it, vi } from "vitest"
 import { LobbyCanvas } from "./LobbyCanvas"
-import type { HighlightColor } from "@/lib/annotations/types"
 import { NEUTRAL_SIGNALS, type RoomSignals } from "./room-signals"
+import type { HotspotId } from "./scene/layout"
 import { ANDA_START } from "./scene/layout"
-import { EMPTY_HUES, type GenreHues } from "./scene/shelf-books"
 import { type Stage, createStage } from "./scene/stage"
 
 // The real stage needs WebGL, which jsdom does not have.
@@ -13,39 +13,41 @@ const stage = vi.hoisted(() => ({
   setView: vi.fn(),
   walkTo: vi.fn(),
   setPaused: vi.fn(),
-  setShowcase: vi.fn(),
-  setPlant: vi.fn(),
+  setGallery: vi.fn(),
+  setStars: vi.fn(),
   setSignals: vi.fn(),
-  setNotes: vi.fn(),
   setShelves: vi.fn(),
-  setDecor: vi.fn(),
   setMood: vi.fn(),
   perform: vi.fn(() => Promise.resolve()),
   skip: vi.fn(),
   setHighlight: vi.fn(),
   pick: vi.fn(() => null),
   playMoments: vi.fn(),
+  playIntro: vi.fn(() => Promise.resolve()),
+  skipIntro: vi.fn(),
   dispose: vi.fn(),
 }))
 vi.mock("./scene/stage", () => ({
   createStage: vi.fn(() => Promise.resolve(stage)),
 }))
 
-function canvasWith(paused: boolean, onReady = vi.fn(), onFail = vi.fn()) {
+const NO_STARS = { dates: [], today: null }
+
+function canvas(props: Partial<ComponentProps<typeof LobbyCanvas>> = {}) {
   return (
     <LobbyCanvas
       quality="tinggi"
       test={false}
       anda={ANDA_START}
-      paused={paused}
-      showcase={[]}
-      plant="tunas"
+      paused={false}
+      gallery={[]}
+      stars={NO_STARS}
       signals={NEUTRAL_SIGNALS}
-      decor={{}}
-      onReady={onReady}
+      onReady={vi.fn()}
       onView={vi.fn()}
       onQuality={vi.fn()}
-      onFail={onFail}
+      onFail={vi.fn()}
+      {...props}
     />
   )
 }
@@ -53,11 +55,11 @@ function canvasWith(paused: boolean, onReady = vi.fn(), onFail = vi.fn()) {
 describe("LobbyCanvas", () => {
   it("starts the stage paused behind a popup, and passes later changes on", async () => {
     const onReady = vi.fn()
-    const { rerender, unmount } = render(canvasWith(true, onReady))
+    const { rerender, unmount } = render(canvas({ paused: true, onReady }))
     await vi.waitFor(() => expect(onReady).toHaveBeenCalledWith(stage))
     expect(stage.setPaused).toHaveBeenLastCalledWith(true)
 
-    rerender(canvasWith(false, onReady))
+    rerender(canvas({ paused: false, onReady }))
     expect(stage.setPaused).toHaveBeenLastCalledWith(false)
 
     unmount()
@@ -66,202 +68,46 @@ describe("LobbyCanvas", () => {
 
   it("hands the finished books to the stage, now and when they change", async () => {
     const books = [{ id: "a", coverUrl: null, hue: 120 }]
-    const { rerender } = render(
-      <LobbyCanvas
-        quality="tinggi"
-        test={false}
-        anda={ANDA_START}
-        paused={false}
-        showcase={books}
-        plant="tunas"
-        signals={NEUTRAL_SIGNALS}
-        decor={{}}
-        onReady={vi.fn()}
-        onView={vi.fn()}
-        onQuality={vi.fn()}
-        onFail={vi.fn()}
-      />
-    )
-    await vi.waitFor(() =>
-      expect(stage.setShowcase).toHaveBeenCalledWith(books)
-    )
+    const { rerender } = render(canvas({ gallery: books }))
+    await vi.waitFor(() => expect(stage.setGallery).toHaveBeenCalledWith(books))
     const more = [...books, { id: "b", coverUrl: null, hue: 40 }]
-    rerender(
-      <LobbyCanvas
-        quality="tinggi"
-        test={false}
-        anda={ANDA_START}
-        paused={false}
-        showcase={more}
-        plant="berbunga"
-        signals={NEUTRAL_SIGNALS}
-        decor={{}}
-        onReady={vi.fn()}
-        onView={vi.fn()}
-        onQuality={vi.fn()}
-        onFail={vi.fn()}
-      />
-    )
-    expect(stage.setShowcase).toHaveBeenLastCalledWith(more)
-    expect(stage.setPlant).toHaveBeenCalledWith("tunas")
-    expect(stage.setPlant).toHaveBeenLastCalledWith("berbunga")
+    rerender(canvas({ gallery: more }))
+    expect(stage.setGallery).toHaveBeenLastCalledWith(more)
   })
 
-  it("passes the shop's items to the stage, at start and on change", async () => {
-    const canvas = (decor: Record<string, string> | null) => (
-      <LobbyCanvas
-        quality="tinggi"
-        test={false}
-        anda={ANDA_START}
-        paused={false}
-        showcase={[]}
-        plant="tunas"
-        signals={NEUTRAL_SIGNALS}
-        decor={decor}
-        onReady={vi.fn()}
-        onView={vi.fn()}
-        onQuality={vi.fn()}
-        onFail={vi.fn()}
-      />
-    )
-    const { rerender } = render(canvas({ rug: "rug_woven" }))
+  it("hands the month's stars to the stage, now and when they change", async () => {
+    const { rerender } = render(canvas({ stars: { dates: [1, 4], today: 4 } }))
     await vi.waitFor(() =>
-      expect(stage.setDecor).toHaveBeenCalledWith({ rug: "rug_woven" })
+      expect(stage.setStars).toHaveBeenCalledWith([1, 4], 4)
     )
-    rerender(canvas({ rug: "rug_round", pet: "pet_cat" }))
-    expect(stage.setDecor).toHaveBeenLastCalledWith({
-      rug: "rug_round",
-      pet: "pet_cat",
-    })
-  })
-
-  it("leaves the stage's items alone while the shop state is unknown", async () => {
-    const canvas = (decor: Record<string, string> | null) => (
-      <LobbyCanvas
-        quality="tinggi"
-        test={false}
-        anda={ANDA_START}
-        paused={false}
-        showcase={[]}
-        plant="tunas"
-        signals={NEUTRAL_SIGNALS}
-        decor={decor}
-        onReady={vi.fn()}
-        onView={vi.fn()}
-        onQuality={vi.fn()}
-        onFail={vi.fn()}
-      />
-    )
-    const { rerender } = render(canvas(null))
-    await vi.waitFor(() => expect(stage.setPlant).toHaveBeenCalled())
-    expect(stage.setDecor).not.toHaveBeenCalled()
-    rerender(canvas({ rug: "rug_woven" }))
-    expect(stage.setDecor).toHaveBeenCalledTimes(1)
-    expect(stage.setDecor).toHaveBeenCalledWith({ rug: "rug_woven" })
+    rerender(canvas({ stars: { dates: [1, 4, 9], today: null } }))
+    expect(stage.setStars).toHaveBeenLastCalledWith([1, 4, 9], null)
   })
 
   it("hands the room's signals to the stage, now and on change", async () => {
-    const canvas = (signals: RoomSignals) => (
-      <LobbyCanvas
-        quality="tinggi"
-        test={false}
-        anda={ANDA_START}
-        paused={false}
-        showcase={[]}
-        plant="tunas"
-        signals={signals}
-        decor={{}}
-        onReady={vi.fn()}
-        onView={vi.fn()}
-        onQuality={vi.fn()}
-        onFail={vi.fn()}
-      />
-    )
-    const { rerender } = render(canvas(NEUTRAL_SIGNALS))
+    const { rerender } = render(canvas({ signals: NEUTRAL_SIGNALS }))
     await vi.waitFor(() =>
       expect(stage.setSignals).toHaveBeenCalledWith(NEUTRAL_SIGNALS)
     )
-    const lit: RoomSignals = { fire: "besar", deskLamp: true, parcelOpen: true }
-    rerender(canvas(lit))
+    const lit: RoomSignals = { fire: "besar", deskLamp: true, bookPile: true }
+    rerender(canvas({ signals: lit }))
     expect(stage.setSignals).toHaveBeenLastCalledWith(lit)
   })
 
-  it("hands the corkboard's colours to the stage, now and on change", async () => {
-    const canvas = (notes: ReadonlyArray<HighlightColor>) => (
-      <LobbyCanvas
-        quality="tinggi"
-        test={false}
-        anda={ANDA_START}
-        paused={false}
-        showcase={[]}
-        plant="tunas"
-        signals={NEUTRAL_SIGNALS}
-        notes={notes}
-        decor={{}}
-        onReady={vi.fn()}
-        onView={vi.fn()}
-        onQuality={vi.fn()}
-        onFail={vi.fn()}
-      />
-    )
-    const { rerender } = render(canvas(["yellow"]))
-    await vi.waitFor(() =>
-      expect(stage.setNotes).toHaveBeenCalledWith(["yellow"])
-    )
-    rerender(canvas(["pink", "blue"]))
-    expect(stage.setNotes).toHaveBeenLastCalledWith(["pink", "blue"])
-  })
-
-  it("hands the shelves' book colours to the stage, now and on change", async () => {
-    const canvas = (shelves?: GenreHues) => (
-      <LobbyCanvas
-        quality="tinggi"
-        test={false}
-        anda={ANDA_START}
-        paused={false}
-        showcase={[]}
-        plant="tunas"
-        signals={NEUTRAL_SIGNALS}
-        shelves={shelves}
-        decor={{}}
-        onReady={vi.fn()}
-        onView={vi.fn()}
-        onQuality={vi.fn()}
-        onFail={vi.fn()}
-      />
-    )
+  it("hands the books' cover hues to the stage, now and on change", async () => {
     const { rerender } = render(canvas())
-    await vi.waitFor(() =>
-      expect(stage.setShelves).toHaveBeenCalledWith(EMPTY_HUES)
-    )
-    const filled: GenreHues = { ...EMPTY_HUES, fiksi_sastra: [12, 200] }
-    rerender(canvas(filled))
-    expect(stage.setShelves).toHaveBeenLastCalledWith(filled)
+    await vi.waitFor(() => expect(stage.setShelves).toHaveBeenCalledWith([]))
+    rerender(canvas({ shelves: [12, 200] }))
+    expect(stage.setShelves).toHaveBeenLastCalledWith([12, 200])
   })
 
   it("passes the lit place to the stage, now and when it changes", async () => {
-    const canvas = (highlight: "troli" | null) => (
-      <LobbyCanvas
-        quality="tinggi"
-        test={false}
-        anda={ANDA_START}
-        paused={false}
-        showcase={[]}
-        plant="tunas"
-        signals={NEUTRAL_SIGNALS}
-        decor={{}}
-        highlight={highlight}
-        onReady={vi.fn()}
-        onView={vi.fn()}
-        onQuality={vi.fn()}
-        onFail={vi.fn()}
-      />
-    )
-    const { rerender } = render(canvas("troli"))
+    const lit = (highlight: HotspotId | null) => canvas({ highlight })
+    const { rerender } = render(lit("rak"))
     await vi.waitFor(() =>
-      expect(stage.setHighlight).toHaveBeenCalledWith("troli")
+      expect(stage.setHighlight).toHaveBeenCalledWith("rak")
     )
-    rerender(canvas(null))
+    rerender(lit(null))
     expect(stage.setHighlight).toHaveBeenLastCalledWith(null)
   })
 
@@ -271,7 +117,7 @@ describe("LobbyCanvas", () => {
       () => new Promise<Stage>((resolve) => (finish = resolve))
     )
     const onReady = vi.fn()
-    const { unmount } = render(canvasWith(false, onReady))
+    const { unmount } = render(canvas({ onReady }))
     await vi.waitFor(() => expect(createStage).toHaveBeenCalled())
     stage.dispose.mockClear()
     unmount()
@@ -283,21 +129,21 @@ describe("LobbyCanvas", () => {
   it("lets the stage start at the first view for its own size, measured when it is built", async () => {
     vi.mocked(createStage).mockClear()
     const onReady = vi.fn()
-    const { unmount } = render(canvasWith(false, onReady))
+    const { unmount } = render(canvas({ onReady }))
     await vi.waitFor(() => expect(onReady).toHaveBeenCalled())
     const [options] = vi.mocked(createStage).mock.calls[0]
     expect(options.view).toBeUndefined()
     unmount()
   })
 
-  it("falls back to the still image when the models do not load", async () => {
+  it("falls back to the still image when the scene does not build", async () => {
     vi.mocked(createStage).mockImplementationOnce(() =>
-      Promise.reject(new Error("model fetch failed"))
+      Promise.reject(new Error("build failed"))
     )
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
     const onReady = vi.fn()
     const onFail = vi.fn()
-    render(canvasWith(false, onReady, onFail))
+    render(canvas({ onReady, onFail }))
     await vi.waitFor(() => expect(onFail).toHaveBeenCalledTimes(1))
     expect(onReady).not.toHaveBeenCalled()
     error.mockRestore()

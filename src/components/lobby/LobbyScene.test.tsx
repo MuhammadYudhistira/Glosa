@@ -1,13 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { type ComponentProps, createRef } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { sherlock } from "@/components/shelf/fixtures"
 import type { LobbyCanvas } from "./LobbyCanvas"
 import { LobbyScene, type LobbySceneHandle } from "./LobbyScene"
-import { lobbyHotspots, summarizeLobby } from "./lobby-data"
+import { lobbyHotspots } from "./lobby-data"
 import type { RoomSnapshot } from "./room-memory"
 import { stubWideScreen, unstubWideScreen } from "@/test/media"
-import { ANDA_START, DECOR_SLOTS, type HotspotId, spotOf } from "./scene/layout"
+import { ANDA_START, type HotspotId, spotOf } from "./scene/layout"
 import { anchorOf } from "./scene/pick-volumes"
 import {
   MAX_ZOOM,
@@ -40,7 +39,7 @@ const desktop: Environment = {
   coarsePointer: false,
   deviceMemory: 8,
 }
-const hotspots = lobbyHotspots(summarizeLobby([sherlock]).counts)
+const hotspots = lobbyHotspots()
 
 const viewport = { width: 1280, height: 720 }
 
@@ -48,8 +47,9 @@ const viewport = { width: 1280, height: 720 }
 const MOMENT_FROM: RoomSnapshot = {
   fire: "bara",
   deskLamp: false,
-  parcelOpen: false,
-  plant: "tunas",
+  bookPile: false,
+  stars: 0,
+  month: "2026-12",
   finished: 0,
 }
 
@@ -151,11 +151,11 @@ describe("LobbyScene", () => {
     fireEvent.click(screen.getByRole("button", { name: "Meja tulis" }), {
       detail: 1,
     })
-    expect(onTap).toHaveBeenCalledWith("meja-admin")
+    expect(onTap).toHaveBeenCalledWith("katalog")
     fireEvent.click(screen.getByRole("button", { name: "Meja tulis" }), {
       detail: 0,
     })
-    expect(onActivate).toHaveBeenCalledWith("meja-admin", { keyboard: true })
+    expect(onActivate).toHaveBeenCalledWith("katalog", { keyboard: true })
   })
 
   it("has Anda's activity over at once without a live 3D scene", async () => {
@@ -163,7 +163,7 @@ describe("LobbyScene", () => {
     await vi.waitFor(() =>
       expect(scene).toHaveAttribute("data-quality", "diam")
     )
-    await expect(ref.current?.perform("perapian")).resolves.toBeUndefined()
+    await expect(ref.current?.perform("peta-bintang")).resolves.toBeUndefined()
     expect(() => ref.current?.skip()).not.toThrow()
     expect(() => ref.current?.playMoments(MOMENT_FROM, ["fire"])).not.toThrow()
   })
@@ -195,18 +195,18 @@ describe("LobbyScene", () => {
         setView: vi.fn(),
         walkTo: vi.fn(),
         setPaused: vi.fn(),
-        setShowcase: vi.fn(),
-        setPlant: vi.fn(),
+        setGallery: vi.fn(),
+        setStars: vi.fn(),
         setSignals: vi.fn(),
-        setNotes: vi.fn(),
         setShelves: vi.fn(),
-        setDecor: vi.fn(),
         setMood: vi.fn(),
         perform: vi.fn((_id: string) => Promise.resolve()),
         skip: vi.fn(),
         pick: vi.fn(() => null as HotspotId | null),
         setHighlight: vi.fn(),
         playMoments: vi.fn(),
+        playIntro: vi.fn(() => Promise.resolve()),
+        skipIntro: vi.fn(),
         dispose: vi.fn(),
       }
       act(() => {
@@ -239,10 +239,10 @@ describe("LobbyScene", () => {
 
     it("hands Anda's activity and its skip to the live stage", async () => {
       const { stage, ref } = await goLive()
-      await ref.current?.perform("tanaman")
-      expect(stage.perform).toHaveBeenCalledWith("tanaman", undefined)
-      await ref.current?.perform("tanaman", { instant: true })
-      expect(stage.perform).toHaveBeenCalledWith("tanaman", { instant: true })
+      await ref.current?.perform("rak")
+      expect(stage.perform).toHaveBeenCalledWith("rak", undefined)
+      await ref.current?.perform("rak", { instant: true })
+      expect(stage.perform).toHaveBeenCalledWith("rak", { instant: true })
       ref.current?.skip()
       expect(stage.skip).toHaveBeenCalledTimes(1)
     })
@@ -252,16 +252,6 @@ describe("LobbyScene", () => {
       act(() => ref.current?.showSpot("meja-baca"))
       expect(stage.setView).toHaveBeenCalledWith(
         centerOn(view, spotOf("meja-baca").label)
-      )
-    })
-
-    it("brings a shop slot into view, shifted aside for the panel", async () => {
-      const { stage, view, ref } = await goLive()
-      act(() => ref.current?.showDecor("pet"))
-      expect(stage.setView).toHaveBeenCalledTimes(1)
-      const [shown] = stage.setView.mock.calls[0]
-      expect(shown.target).not.toEqual(
-        centerOn(view, DECOR_SLOTS.pet.focus).target
       )
     })
 
@@ -292,7 +282,7 @@ describe("LobbyScene", () => {
       const onLeavePlace = vi.fn()
       const onEscapePlace = vi.fn()
       await goLiveWith({ onLeavePlace, onEscapePlace })
-      const button = screen.getByRole("button", { name: "Kilas balik" })
+      const button = screen.getByRole("button", { name: "Peta bintang" })
       act(() => button.focus())
       fireEvent.keyDown(button, { key: "Escape" })
       expect(onEscapePlace).toHaveBeenCalledTimes(1)
@@ -320,12 +310,12 @@ describe("LobbyScene", () => {
       it("hands a quick tap to the picker and reports the place it found", async () => {
         const onTap = vi.fn()
         const { stage } = await goLiveWith({ onTap })
-        stage.pick.mockReturnValue("troli")
+        stage.pick.mockReturnValue("rak")
         const canvasEl = screen.getByTestId("lobby-canvas")
         down(canvasEl, 120, 80)
         up(canvasEl, 122, 81)
         expect(stage.pick).toHaveBeenCalledWith(120, 80)
-        expect(onTap).toHaveBeenCalledWith("troli")
+        expect(onTap).toHaveBeenCalledWith("rak")
       })
 
       it("reports null for a tap on empty space", async () => {
@@ -373,7 +363,7 @@ describe("LobbyScene", () => {
       it("takes only a click of the main mouse button as a tap", async () => {
         const onTap = vi.fn()
         const { stage } = await goLiveWith({ onTap })
-        stage.pick.mockReturnValue("troli")
+        stage.pick.mockReturnValue("rak")
         const canvasEl = screen.getByTestId("lobby-canvas")
         const click = (button: number) => {
           const at = { pointerId: 1, pointerType: "mouse", button }
@@ -384,14 +374,14 @@ describe("LobbyScene", () => {
         click(2)
         expect(onTap).not.toHaveBeenCalled()
         click(0)
-        expect(onTap).toHaveBeenCalledWith("troli")
+        expect(onTap).toHaveBeenCalledWith("rak")
       })
 
       it("forgets a press released outside the scene", async () => {
         const onTap = vi.fn()
         const onCameraGesture = vi.fn()
         const { scene, stage } = await goLiveWith({ onTap, onCameraGesture })
-        stage.pick.mockReturnValue("troli")
+        stage.pick.mockReturnValue("rak")
         const canvasEl = screen.getByTestId("lobby-canvas")
         down(canvasEl, 10, 10)
         // Its pointerup lands outside the scene: only the leave is seen.
@@ -399,7 +389,7 @@ describe("LobbyScene", () => {
         down(canvasEl, 60, 60)
         up(canvasEl, 60, 60)
         expect(onCameraGesture).not.toHaveBeenCalled()
-        expect(onTap).toHaveBeenCalledWith("troli")
+        expect(onTap).toHaveBeenCalledWith("rak")
       })
 
       it("leaves a press on a button to the button", async () => {
@@ -423,16 +413,16 @@ describe("LobbyScene", () => {
           setView: vi.fn(),
           walkTo: vi.fn(),
           setPaused: vi.fn(),
-          setShowcase: vi.fn(),
-          setPlant: vi.fn(),
+          setGallery: vi.fn(),
+          setStars: vi.fn(),
           setSignals: vi.fn(),
-          setNotes: vi.fn(),
           setShelves: vi.fn(),
-          setDecor: vi.fn(),
           setMood: vi.fn(),
           perform: vi.fn(() => Promise.resolve()),
           skip: vi.fn(),
           playMoments: vi.fn(),
+          playIntro: vi.fn(() => Promise.resolve()),
+          skipIntro: vi.fn(),
           dispose: vi.fn(),
           pick: vi.fn(() => null),
           setHighlight: vi.fn(),
@@ -520,28 +510,28 @@ describe("LobbyScene", () => {
       it("names the place under the cursor and reports it once", async () => {
         const onHover = vi.fn()
         const { scene, stage } = await goLiveWith({ onHover })
-        stage.pick.mockReturnValue("troli")
+        stage.pick.mockReturnValue("rak")
         move(screen.getByTestId("lobby-canvas"), 200, 120)
         expect(stage.pick).toHaveBeenCalledWith(200, 120)
         expect(
-          screen.getByText("Kotak buku baru", { selector: ".lobby-hover-name" })
+          screen.getByText("Rak buku", { selector: ".lobby-hover-name" })
         ).toBeVisible()
         expect(scene).toHaveAttribute("data-hover")
         move(screen.getByTestId("lobby-canvas"), 205, 124)
         expect(onHover).toHaveBeenCalledTimes(1)
-        expect(onHover).toHaveBeenLastCalledWith("troli")
+        expect(onHover).toHaveBeenLastCalledWith("rak")
       })
 
       it("drops the name when the cursor leaves the place, or the scene", async () => {
         const onHover = vi.fn()
         const { scene, stage } = await goLiveWith({ onHover })
-        stage.pick.mockReturnValue("troli")
+        stage.pick.mockReturnValue("rak")
         move(screen.getByTestId("lobby-canvas"), 200, 120)
         stage.pick.mockReturnValue(null)
         move(screen.getByTestId("lobby-canvas"), 10, 10)
         expect(document.querySelector(".lobby-hover-name")).toBeNull()
         expect(onHover).toHaveBeenLastCalledWith(null)
-        stage.pick.mockReturnValue("troli")
+        stage.pick.mockReturnValue("rak")
         move(screen.getByTestId("lobby-canvas"), 200, 120)
         fireEvent.pointerLeave(scene)
         expect(document.querySelector(".lobby-hover-name")).toBeNull()
@@ -550,9 +540,9 @@ describe("LobbyScene", () => {
       it("drops the name when the wheel moves the camera under a still cursor", async () => {
         const onHover = vi.fn()
         const { scene, stage } = await goLiveWith({ onHover })
-        stage.pick.mockReturnValue("troli")
+        stage.pick.mockReturnValue("rak")
         move(screen.getByTestId("lobby-canvas"), 200, 120)
-        expect(onHover).toHaveBeenLastCalledWith("troli")
+        expect(onHover).toHaveBeenLastCalledWith("rak")
         fireEvent.wheel(scene, { deltaY: -100 })
         expect(document.querySelector(".lobby-hover-name")).toBeNull()
         expect(onHover).toHaveBeenLastCalledWith(null)
@@ -560,7 +550,7 @@ describe("LobbyScene", () => {
 
       it("drops the name over a button on the scene", async () => {
         const { stage } = await goLiveWith({})
-        stage.pick.mockReturnValue("troli")
+        stage.pick.mockReturnValue("rak")
         move(screen.getByTestId("lobby-canvas"), 200, 120)
         move(screen.getByRole("button", { name: "Pusatkan" }), 20, 20)
         expect(document.querySelector(".lobby-hover-name")).toBeNull()
@@ -568,7 +558,7 @@ describe("LobbyScene", () => {
 
       it("ignores touch, a dragged camera and a paused scene", async () => {
         const { stage, update } = await goLiveWith({})
-        stage.pick.mockReturnValue("troli")
+        stage.pick.mockReturnValue("rak")
         fireEvent.pointerMove(screen.getByTestId("lobby-canvas"), {
           pointerId: 2,
           pointerType: "touch",
@@ -586,7 +576,7 @@ describe("LobbyScene", () => {
         stubWideScreen(false)
         const onHover = vi.fn()
         const { stage } = await goLiveWith({ onHover })
-        stage.pick.mockReturnValue("troli")
+        stage.pick.mockReturnValue("rak")
         move(screen.getByTestId("lobby-canvas"), 200, 120)
         expect(stage.pick).not.toHaveBeenCalled()
         expect(document.querySelector(".lobby-hover-name")).toBeNull()
@@ -596,7 +586,7 @@ describe("LobbyScene", () => {
       it("does not bring a name back after a pause from before it", async () => {
         const onHover = vi.fn()
         const { stage, update } = await goLiveWith({ onHover })
-        stage.pick.mockReturnValue("troli")
+        stage.pick.mockReturnValue("rak")
         move(screen.getByTestId("lobby-canvas"), 200, 120)
         update({ paused: true })
         expect(onHover).toHaveBeenLastCalledWith(null)
@@ -618,18 +608,18 @@ describe("LobbyScene", () => {
           setView: vi.fn(),
           walkTo: vi.fn(),
           setPaused: vi.fn(),
-          setShowcase: vi.fn(),
-          setPlant: vi.fn(),
+          setGallery: vi.fn(),
+          setStars: vi.fn(),
           setSignals: vi.fn(),
-          setNotes: vi.fn(),
           setShelves: vi.fn(),
-          setDecor: vi.fn(),
           setMood: vi.fn(),
           perform: vi.fn(() => Promise.resolve()),
           skip: vi.fn(),
           pick: vi.fn(() => null),
           setHighlight: vi.fn(),
           playMoments: vi.fn(),
+          playIntro: vi.fn(() => Promise.resolve()),
+          skipIntro: vi.fn(),
           dispose: vi.fn(),
         })
       })
@@ -681,18 +671,18 @@ describe("LobbyScene", () => {
       it("plays the moments of change once the room has faded in", async () => {
         vi.useFakeTimers()
         const { stage, ref } = await goLive()
-        ref.current?.playMoments(MOMENT_FROM, ["fire", "plant"])
+        ref.current?.playMoments(MOMENT_FROM, ["fire", "star"])
         expect(stage.playMoments).not.toHaveBeenCalled()
         act(() => vi.advanceTimersByTime(600))
         expect(stage.playMoments).toHaveBeenCalledTimes(1)
         expect(stage.playMoments).toHaveBeenCalledWith(MOMENT_FROM, [
           "fire",
-          "plant",
+          "star",
         ])
         // In full view, at once.
-        ref.current?.playMoments(MOMENT_FROM, ["parcel"])
+        ref.current?.playMoments(MOMENT_FROM, ["pile"])
         expect(stage.playMoments).toHaveBeenLastCalledWith(MOMENT_FROM, [
-          "parcel",
+          "pile",
         ])
       })
 
@@ -729,18 +719,18 @@ describe("LobbyScene", () => {
             setView: vi.fn(),
             walkTo: vi.fn(),
             setPaused: vi.fn(),
-            setShowcase: vi.fn(),
-            setPlant: vi.fn(),
+            setGallery: vi.fn(),
+            setStars: vi.fn(),
             setSignals: vi.fn(),
-            setNotes: vi.fn(),
             setShelves: vi.fn(),
-            setDecor: vi.fn(),
             setMood: vi.fn(),
             perform: vi.fn(() => Promise.resolve()),
             skip: vi.fn(),
             pick: vi.fn(() => null),
             setHighlight: vi.fn(),
             playMoments: vi.fn(),
+            playIntro: vi.fn(() => Promise.resolve()),
+            skipIntro: vi.fn(),
             dispose: vi.fn(),
           })
           canvas.props?.onView(startView(viewport), viewport)

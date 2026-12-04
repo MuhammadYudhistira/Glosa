@@ -65,43 +65,42 @@ describe("motion: the activity after a tap (spec 3F §4A.1)", () => {
   it("walks there first, then takes the pose, then resolves and stops", async () => {
     const { built, motion } = people()
     const done = vi.fn()
-    void motion.perform("menyiram", [NEAR[0], NEAR[1] - 2]).then(done)
+    void motion.perform("ambil-buku", [NEAR[0], NEAR[1] - 2]).then(done)
     motion.walkTo(NEAR, false)
     expect(motion.acting()).toBe(true)
     // The walk takes at most 0.9 s, the activity 0.6 s.
     tick(motion, 10)
     expect(motion.walking()).toBe(true)
-    expect(built.held.kaleng.visible).toBe(false)
+    expect(built.held.buku.visible).toBe(false)
     tick(motion, (WALK_MAX_SECONDS + ACTIVITY_SECONDS) / 0.02 + 2)
     expect(motion.walking()).toBe(false)
     expect(motion.acting()).toBe(false)
     await Promise.resolve()
     expect(done).toHaveBeenCalledTimes(1)
-    // In the pose, facing the plant (-Z), the can in hand.
-    expect(built.anda.torso.rotation.x).toBeCloseTo(POSES.menyiram.lean)
+    // In the pose, facing the plant (-Z), the book in hand.
+    expect(built.anda.torso.rotation.x).toBeCloseTo(POSES["ambil-buku"].lean)
     expect(Math.abs(built.anda.root.rotation.y)).toBeCloseTo(Math.PI)
-    // The can shows only during the activity: gone at done, pose kept.
-    expect(built.held.kaleng.visible).toBe(false)
+    // The book shows only during the activity: gone at done, pose kept.
     expect(built.held.buku.visible).toBe(false)
   })
 
   it("shows the prop mid-activity and hides it at done", () => {
     const { built, motion } = people()
-    void motion.perform("menyiram", [NEAR[0], NEAR[1] - 2])
+    void motion.perform("ambil-buku", [NEAR[0], NEAR[1] - 2])
     motion.walkTo(NEAR, true)
     motion.update(0, 0.02)
     motion.update(0, 0.02)
     expect(motion.acting()).toBe(true)
-    expect(built.held.kaleng.visible).toBe(true)
+    expect(built.held.buku.visible).toBe(true)
     tick(motion, ACTIVITY_SECONDS / 0.02 + 2)
     expect(motion.acting()).toBe(false)
-    expect(built.held.kaleng.visible).toBe(false)
+    expect(built.held.buku.visible).toBe(false)
   })
 
   it("pausing resolves an activity but leaves a plain walk to resume", async () => {
     const { motion } = people()
     const done = vi.fn()
-    void motion.perform("menyiram", NEAR).then(done)
+    void motion.perform("ambil-buku", NEAR).then(done)
     motion.walkTo(NEAR, false)
     endActivityOnPause(true, motion)
     await Promise.resolve()
@@ -116,7 +115,7 @@ describe("motion: the activity after a tap (spec 3F §4A.1)", () => {
 
     // Un-pausing does nothing to an activity under way.
     const again = people()
-    void again.motion.perform("menyiram", NEAR)
+    void again.motion.perform("ambil-buku", NEAR)
     again.motion.walkTo(NEAR, false)
     endActivityOnPause(false, again.motion)
     expect(again.motion.acting()).toBe(true)
@@ -125,7 +124,7 @@ describe("motion: the activity after a tap (spec 3F §4A.1)", () => {
   it("skip: in the pose at once, the promise kept", async () => {
     const { built, motion } = people()
     const done = vi.fn()
-    void motion.perform("hangatkan", [NEAR[0], NEAR[1] - 2]).then(done)
+    void motion.perform("duduk-baca", [NEAR[0], NEAR[1] - 2]).then(done)
     motion.walkTo(NEAR, false)
     tick(motion, 3)
     motion.skip()
@@ -133,15 +132,15 @@ describe("motion: the activity after a tap (spec 3F §4A.1)", () => {
     expect(done).toHaveBeenCalledTimes(1)
     expect(motion.acting()).toBe(false)
     expect(motion.walking()).toBe(false)
-    expect(built.anda.body.position.y).toBeCloseTo(-POSES.hangatkan.drop)
+    expect(built.anda.body.position.y).toBeCloseTo(-POSES["duduk-baca"].drop)
     expect(built.anda.root.position.x).toBeCloseTo(NEAR[0])
   })
 
   it("a new tap resolves the one before", async () => {
     const { motion } = people()
     const first = vi.fn()
-    void motion.perform("menyiram", NEAR).then(first)
-    void motion.perform("hangatkan", NEAR)
+    void motion.perform("ambil-buku", NEAR).then(first)
+    void motion.perform("duduk-baca", NEAR)
     await Promise.resolve()
     expect(first).toHaveBeenCalledTimes(1)
     expect(motion.acting()).toBe(true)
@@ -167,7 +166,7 @@ describe("motion: the activity after a tap (spec 3F §4A.1)", () => {
 
   it("never poses at a broken time", () => {
     const { built, motion } = people()
-    void motion.perform("bungkuk", NEAR)
+    void motion.perform("menulis", NEAR)
     motion.update(0, Number.NaN)
     motion.update(0, Number.NaN)
     expect(Number.isNaN(built.anda.torso.rotation.x)).toBe(false)
@@ -180,11 +179,11 @@ describe("motion: an activity done at once", () => {
     const built = buildPeople(createKit(new THREE.Scene()), ANDA_START)
     const motion = createMotion(built)
     motion.walkTo(NEAR, true)
-    void motion.perform("hangatkan", [NEAR[0], NEAR[1] - 2])
+    void motion.perform("duduk-baca", [NEAR[0], NEAR[1] - 2])
     motion.skip()
     motion.walkTo(NEAR, true)
     expect(motion.walking()).toBe(false)
-    expect(built.anda.body.position.y).toBeCloseTo(-POSES.hangatkan.drop)
+    expect(built.anda.body.position.y).toBeCloseTo(-POSES["duduk-baca"].drop)
     // Somewhere else: up and away.
     motion.walkTo(ANDA_START, true)
     expect(built.anda.body.position.y).toBeCloseTo(0)
