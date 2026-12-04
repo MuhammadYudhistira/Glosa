@@ -39,7 +39,7 @@ Tabel, fungsi server, dan data tidak berubah. Yang berubah adalah adegan 3D, isi
 ### 3.1 Bentuk dan kamera
 
 - Diorama isometrik berupa potongan bangunan dengan dua dinding: belakang dan kiri. Lantai dalamnya 8 × 8 m, tinggi dinding 8,4 m, dan lantai 2 (balkon) berada di ketinggian 4 m.
-- Kamera ortografis seperti di mockup. Pemakai bisa memutar dalam batas sudut dan memperbesar. Geser (pan) hanya aktif saat diperbesar.
+- Kamera ortografis isometrik dengan **sudut tetap** seperti ruang baca sekarang (`CAMERA_OFFSET`, tidak bisa diputar). Pemakai bisa memperbesar, dan menggeser saat diperbesar.
 - **Seluruh ruangan terlihat dalam satu layar**, juga di HP tegak. Ruangan dua lantai cocok untuk layar tegak. Aturan ini menggantikan 3G §3.7 (ruangan besar yang digeser di HP tegak).
 - Bangunan berdiri di atas **pulau rumput melayang**: tanah berlapis, pohon, semak, bunga, jalan setapak, dan lampu taman. Awan mengambang di sekitar dan di bawahnya.
 
@@ -217,8 +217,8 @@ Tingkat kualitas tetap: tinggi, rendah, diam, dengan penurunan otomatis menurut 
   - KayKit tidak punya perabot bergaya gotik;
   - hasil mockup sudah disetujui;
   - unduhannya hampir nol.
-- Karakter Anda tetap memakai model KayKit yang ada.
-- Tugas pertama adalah **audit**: model KayKit mana yang masih dipakai. Yang tidak dipakai dihapus dari `src/assets/lobby/models/` dan dari daftar model. `LICENSE.md` diperbarui.
+- Karakter Anda sudah dibuat lewat kode (`people.ts`) dan tetap dipakai.
+- Ruangan baru tidak memakai model KayKit. Semua berkas `.glb`, `LICENSE.md`-nya, `models.ts`, dan `model-manifest.ts` dihapus, sehingga ruangan tidak lagi menunggu unduhan model.
 - Thumbnail toko tetap ada bersama `ShopPanel`, yang tersembunyi.
 - Tanpa dependensi npm baru.
 
@@ -231,7 +231,8 @@ Modul adegan di `src/components/lobby/scene/`:
 | Diganti | `room`, `furniture`, `furniture-builders`, `shelves`, `showcase` (jadi galeri), `plant` (jadi peta bintang), `layout` (4 hotspot, titik, volume pilih), `walk` (lantai bawah), `activities` (4 kegiatan), `people` (Anda saja) |
 | Dihapus | `decor`, `skyline` |
 | Baru | `exterior` (bangunan luar, pulau, awan, animasi masuk) dan `atmosphere` (gerak suasana, ikut kualitas dan reduced-motion) |
-| Tetap | `stage`, `frame-loop`, `quality`, `picker`, `pick-volumes`, `projection`, `daylight`, `highlight`, `ring-spots`, `motion`, `moment`, `models` (Anda) |
+| Tetap | `stage`, `frame-loop`, `quality`, `picker`, `pick-volumes`, `projection`, `daylight`, `highlight`, `ring-spots`, `motion`, `moment`, `kit` |
+| Dihapus juga | `models`, `model-manifest`, dan berkas `.glb` (§6) |
 
 Komponen React:
 - `LobbyStage.open()` menangani 4 ID.
@@ -285,7 +286,7 @@ Route:
 
 ## 10. Urutan kerja dan titik cek
 
-1. Audit aset dan kerangka adegan baru: ruangan, balkon, tangga, perabot, cahaya tiga suasana, di belakang kualitas yang ada.
+1. Kerangka adegan baru: ruangan, balkon, tangga, perabot, cahaya tiga suasana, di belakang kualitas yang ada.
 2. Bangunan luar, pulau, gerak suasana, dan animasi masuk.
 3. **Titik cek pemilik:** tangkapan layar tiga suasana di desktop dan HP, plus video atau tangkapan animasi masuk. Arah visual dikunci di sini.
 4. Hotspot (4), volume pilih, kartu nama, cincin petunjuk, dan sinyal termasuk peta bintang.
