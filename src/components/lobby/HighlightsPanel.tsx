@@ -75,8 +75,13 @@ export function HighlightsPanel({
   if (rows.length === 0 && bookId === null && color === null) return invite
   const pick = (next: { buku?: string; warna?: HighlightColor }) =>
     void navigate({
-      to: "/highlights",
-      search: { buku: bookId ?? undefined, warna: color ?? undefined, ...next },
+      to: "/vocabulary",
+      search: {
+        tab: "sorotan",
+        buku: bookId ?? undefined,
+        warna: color ?? undefined,
+        ...next,
+      },
       replace: true,
     })
 

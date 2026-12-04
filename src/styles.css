@@ -1094,6 +1094,32 @@
     color: var(--foreground);
     font-weight: 700;
   }
+  .popup-tabs {
+    display: flex;
+    gap: 0.25rem;
+    width: fit-content;
+    border-radius: 999px;
+    background: var(--color-panel);
+    padding: 0.25rem;
+  }
+  .popup-tab {
+    border-radius: 999px;
+    padding: 0.375rem 0.875rem;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+  }
+  .popup-tab:hover {
+    color: var(--foreground);
+  }
+  .popup-tab:focus-visible {
+    outline: 2px solid var(--color-mint);
+    outline-offset: 1px;
+  }
+  .popup-tab[aria-current="page"] {
+    background: var(--background);
+    color: var(--foreground);
+    font-weight: 700;
+  }
   .annotation-list {
     display: grid;
     gap: 0.25rem;

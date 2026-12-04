@@ -35,8 +35,8 @@ test("a highlight reaches the corkboard, the highlights page, the book and a quo
   await expect(board.getByText(quote)).toBeVisible()
 
   await board.getByRole("link", { name: "Lihat semua" }).click()
-  await expect(page).toHaveURL(/\/highlights$/)
-  const popup = page.getByRole("main", { name: "Sorotan & catatan" })
+  await expect(page).toHaveURL(/\/vocabulary\?tab=sorotan$/)
+  const popup = page.getByRole("main", { name: "Kosakata" })
   await expect(popup.getByText(quote)).toBeVisible()
   await expect(
     popup.getByRole("listitem").getByText(SHERLOCK.title)
@@ -50,9 +50,9 @@ test("a highlight reaches the corkboard, the highlights page, the book and a quo
   )
 
   await page.goBack()
-  await expect(page).toHaveURL(/\/highlights$/)
+  await expect(page).toHaveURL(/\/vocabulary\?tab=sorotan$/)
   await page
-    .getByRole("main", { name: "Sorotan & catatan" })
+    .getByRole("main", { name: "Kosakata" })
     .getByRole("button", { name: "Buat kartu kutipan" })
     .click()
   await expect(

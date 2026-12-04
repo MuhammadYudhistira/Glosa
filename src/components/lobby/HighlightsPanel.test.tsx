@@ -41,7 +41,7 @@ const second: Highlight = {
   createdAt: "2026-11-11T08:00:00.000Z",
 }
 
-function renderPanel(state: HighlightsState, url = "/highlights") {
+function renderPanel(state: HighlightsState, url = "/vocabulary?tab=sorotan") {
   const onRetry = vi.fn()
   const view = renderWithRouter(
     <HighlightsPanel
@@ -105,20 +105,20 @@ describe("HighlightsPanel", () => {
   })
 
   it("starts from the filter in the URL", async () => {
-    renderPanel(ready(first, second), `/highlights?warna=pink`)
+    renderPanel(ready(first, second), `/vocabulary?tab=sorotan&warna=pink`)
     expect(await screen.findByText(second.excerpt)).toBeInTheDocument()
     expect(screen.queryByText(first.excerpt)).not.toBeInTheDocument()
   })
 
   it("treats a book that is not on the shelf in the URL as no filter", async () => {
-    renderPanel(ready(first, second), `/highlights?buku=gone-book`)
+    renderPanel(ready(first, second), `/vocabulary?tab=sorotan&buku=gone-book`)
     expect(await screen.findByText(first.excerpt)).toBeInTheDocument()
     expect(screen.getByText(second.excerpt)).toBeInTheDocument()
     expect(screen.getByRole("combobox", { name: "Buku" })).toHaveValue("")
   })
 
   it("says nothing matches when a filter leaves no highlight", async () => {
-    renderPanel(ready(first), `/highlights?warna=pink`)
+    renderPanel(ready(first), `/vocabulary?tab=sorotan&warna=pink`)
     expect(
       await screen.findByText("Tidak ada sorotan dengan saringan ini.")
     ).toBeInTheDocument()
