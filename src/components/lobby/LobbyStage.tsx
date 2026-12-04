@@ -18,11 +18,7 @@ import { BookDetailPanel } from "@/components/lobby/BookDetailPanel"
 import { ContinueSheet } from "@/components/lobby/ContinueSheet"
 import { Greeting, useGreetingShown } from "@/components/lobby/Greeting"
 import { LibraryMap } from "@/components/lobby/LibraryMap"
-import {
-  ShelfWelcome,
-  ReadingHint,
-  RecapBubbleNote,
-} from "@/components/lobby/LobbyBubbles"
+import { ShelfWelcome, ReadingHint } from "@/components/lobby/LobbyBubbles"
 import {
   LobbyScene,
   type LobbySceneHandle,
@@ -61,12 +57,6 @@ import { pinnedHighlights } from "@/lib/annotations/pinned"
 import { useHighlights } from "@/lib/annotations/highlights-client"
 import { addDays, mondayOf } from "@/lib/dates"
 import { useReadingHabit } from "@/lib/habit/habit-client"
-import {
-  type RecapBubble,
-  readShownBubbles,
-  recapBubbleFor,
-  rememberBubble,
-} from "@/lib/recap/bubble"
 import { itemOf } from "@/lib/shop/catalog"
 import { useLobbyDecor, useShop } from "@/lib/shop/shop-client"
 import type { SessionUser } from "@/lib/session-types"
@@ -190,7 +180,6 @@ export function LobbyStage({
   const [corkboard, setCorkboard] = useState(false)
   const [readingHint, setReadingHint] = useState(false)
   const [sceneLive, setSceneLive] = useState(false)
-  const [recapBubble, setRecapBubble] = useState<RecapBubble | null>(null)
   /** The place whose name card is open (spec 3G §3.1, §3.3). */
   const [chosen, setChosen] = useState<HotspotId | null>(null)
   /** The place Anda is on the way to: it stays lit until its page opens (spec 3G §4). */
@@ -203,23 +192,6 @@ export function LobbyStage({
     chosenNow.current = chosen
   }, [chosen])
 
-  // "Kilas balik ... sudah siap" once per period, from the habit cache (spec 3E §5.4).
-  useEffect(() => {
-    if (
-      recapBubble ||
-      habit.status === "loading" ||
-      habit.status === "failed"
-    ) {
-      return
-    }
-    const next = recapBubbleFor(habit.today, habit.days, readShownBubbles())
-    if (next) setRecapBubble(next)
-  }, [recapBubble, habit.status, habit.today, habit.days])
-  // Remembered once it is on screen: behind a popup nobody sees it.
-  const shownBubbleKey = !popup && recapBubble ? recapBubble.key : null
-  useEffect(() => {
-    if (shownBubbleKey) rememberBubble(shownBubbleKey)
-  }, [shownBubbleKey])
   // A popup opening closes the book's details, or they would come back after
   // it and take its focus. A book picked over a popup stays: popup was on.
   // The corkboard's dialog closes too, whichever way the popup opened (its own
@@ -492,7 +464,7 @@ export function LobbyStage({
     } else if (id === "lemari") {
       void navigate({ to: "/shelf", search: { koleksi: "selesai" } })
     } else if (id === "perapian") {
-      void navigate({ to: "/recap", search: { periode: undefined } })
+      void navigate({ to: "/habits", search: { tab: "kilas-balik" } })
     } else if (id === "papan") {
       setCorkboard(true)
     } else if (id === "pintu") {
@@ -505,9 +477,6 @@ export function LobbyStage({
   // Behind a popup the scene says nothing: its words would repeat the page's.
   const bubbles: Partial<Record<HotspotId, ReactNode>> = {}
   if (!popup && readingHint) bubbles["meja-baca"] = <ReadingHint />
-  if (!popup && recapBubble) {
-    bubbles.tanaman = <RecapBubbleNote bubble={recapBubble} />
-  }
 
   // One element for every mode, so switching never remounts the WebGL scene.
   return (
@@ -582,7 +551,7 @@ export function LobbyStage({
               anda={anda}
               interactive={sceneLive}
               onRecap={() =>
-                void navigate({ to: "/recap", search: { periode: undefined } })
+                void navigate({ to: "/habits", search: { tab: "kilas-balik" } })
               }
               onSelect={(id) => sceneRef.current?.showSpot(id)}
               className="lobby-at-map"

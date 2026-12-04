@@ -132,7 +132,7 @@ test("with reduced motion the 3D lobby stays still", async ({ page }) => {
   // Still quality acts at once: no walk first.
   const at = await centreOf(page, "Kilas balik")
   await page.mouse.click(at.x, at.y)
-  await expect(page).toHaveURL(/\/recap$/)
+  await expect(page).toHaveURL(/\/habits\?tab=kilas-balik$/)
 })
 
 test("the 3D scene stays loaded behind Rak Saya", async ({ page }) => {
@@ -228,7 +228,7 @@ test.describe("on a phone held upright", () => {
     await page.touchscreen.tap(at.x, at.y)
     await expect(card).toContainText("Kilas balik")
     await page.touchscreen.tap(at.x, at.y)
-    await expect(page).toHaveURL(/\/recap$/)
+    await expect(page).toHaveURL(/\/habits\?tab=kilas-balik$/)
   })
 
   test("Pusatkan shows only after the camera has moved", async ({ page }) => {

@@ -100,18 +100,18 @@ vi.mock("@/lib/use-fine-pointer", () => ({
   useFinePointer: () => pointer.fine,
 }))
 
-const bubbles = vi.hoisted(() => ({ remember: vi.fn() }))
 // The reading habit and the words' meetings as the room's tests set them.
 const habit = vi.hoisted(() => ({
   status: "ready",
   days: [] as Array<Record<string, unknown>>,
   stage: "tunas",
+  today: "2026-11-03",
 }))
 vi.mock("@/lib/habit/habit-client", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useReadingHabit: () => ({
     status: habit.status,
-    today: "2026-11-03",
+    today: habit.today,
     days: habit.days,
     goals: { dailyGoalMinutes: null },
     summary: {
@@ -126,14 +126,6 @@ const vocab = vi.hoisted((): { total: number | null } => ({ total: 0 }))
 vi.mock("@/lib/vocab/vocab-client", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useMeetingsTotal: () => vocab.total,
-}))
-vi.mock("@/lib/recap/bubble", async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  recapBubbleFor: () => ({
-    key: "2026-10",
-    label: "Kilas balik Oktober sudah siap",
-  }),
-  rememberBubble: bubbles.remember,
 }))
 
 const member: SessionUser = {
@@ -205,11 +197,11 @@ describe("LobbyStage", () => {
     handle.perform.mockImplementation(() => Promise.resolve())
     handle.skip.mockClear()
     highlights.state = { status: "ready", highlights: [] }
-    bubbles.remember.mockClear()
     handle.playMoments.mockClear()
     habit.status = "ready"
     habit.days = []
     habit.stage = "tunas"
+    habit.today = "2026-11-03"
     vocab.total = 0
     pointer.fine = false
     localStorage.clear()
@@ -234,7 +226,7 @@ describe("LobbyStage", () => {
     await vi.waitFor(() => expect(scene.props).not.toBeNull())
     const activate = scene.props!.onActivate!
     await act(async () => activate("perapian", { keyboard: true }))
-    expect(router.state.location.pathname).toBe("/recap")
+    expect(router.state.location.pathname).toBe("/habits")
     await act(async () => activate("pintu", { keyboard: true }))
     expect(router.state.location.pathname).toBe("/settings")
   })
@@ -254,7 +246,7 @@ describe("LobbyStage", () => {
     await act(async () => activate("perapian", { keyboard: false }))
     expect(handle.skip).toHaveBeenCalledTimes(1)
     await act(async () => finish())
-    expect(router.state.location.pathname).toBe("/recap")
+    expect(router.state.location.pathname).toBe("/habits")
 
     await act(async () => void router.navigate({ to: "/lobby" }))
     handle.perform.mockClear()
@@ -295,7 +287,7 @@ describe("LobbyStage", () => {
     await act(async () => activate("pintu", { keyboard: false }))
     await act(async () => activate("perapian", { keyboard: false }))
     await act(async () => finish())
-    expect(router.state.location.pathname).toBe("/recap")
+    expect(router.state.location.pathname).toBe("/habits")
   })
 
   it("opens nothing over the corkboard dialog when the activity ends", async () => {
@@ -572,15 +564,14 @@ describe("LobbyStage", () => {
     ).toBeInTheDocument()
   })
 
-  it("remembers the Kilas balik bubble only once it is on screen", async () => {
+  it("shows no 'sudah siap' bubble at the start of a month", async () => {
     stubWideScreen(true)
-    const { router } = renderWithRouter(<RoutedStage />, "/shelf")
-    await screen.findByLabelText("Cari di rakmu")
-    expect(bubbles.remember).not.toHaveBeenCalled()
-    await act(() => router.navigate({ to: "/lobby" }))
-    await vi.waitFor(() =>
-      expect(bubbles.remember).toHaveBeenCalledWith("2026-10")
-    )
+    habit.today = "2026-12-02"
+    habit.days = [{ day: "2026-11-10", seconds: 1800, goalMinutes: null }]
+    renderWithRouter(<RoutedStage />, "/lobby")
+    await vi.waitFor(() => expect(scene.props).not.toBeNull())
+    expect(screen.queryByText(/sudah siap/)).toBeNull()
+    expect(scene.props?.bubbles?.tanaman).toBeUndefined()
   })
 
   describe("tap-first names (spec 3G)", () => {
@@ -601,7 +592,7 @@ describe("LobbyStage", () => {
       await act(async () => tap("perapian"))
       expect(handle.perform).toHaveBeenCalledWith("perapian")
       expect(card()).toBeNull()
-      expect(router.state.location.pathname).toBe("/recap")
+      expect(router.state.location.pathname).toBe("/habits")
     })
 
     it("moves the card to another place without opening anything", async () => {

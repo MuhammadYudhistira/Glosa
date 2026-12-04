@@ -167,7 +167,7 @@ test("the fireplace, the door and the corkboard lead somewhere", async ({
   await scene
     .getByRole("button", { name: "Kilas balik", exact: true })
     .press("Enter")
-  await expect(page).toHaveURL(/\/recap$/)
+  await expect(page).toHaveURL(/\/habits\?tab=kilas-balik$/)
   await expect(page.getByRole("heading", { name: "Kilas balik" })).toBeVisible()
 
   const again = await openLobby(page)
@@ -252,7 +252,7 @@ test.describe("a hotspot at still quality", () => {
   const fireplace = (scene: Locator) =>
     scene.getByRole("button", { name: "Kilas balik", exact: true })
 
-  test("at still quality a click and a double click on Kilas balik each open /recap", async ({
+  test("at still quality a click and a double click on Kilas balik each open Kebiasaan's Kilas balik tab", async ({
     page,
     isMobile,
   }) => {
@@ -261,12 +261,12 @@ test.describe("a hotspot at still quality", () => {
     const scene = await openLobby(page)
     await expect(scene).toHaveAttribute("data-quality", "diam")
     await fireplace(scene).click()
-    await expect(page).toHaveURL(/\/recap$/)
+    await expect(page).toHaveURL(/\/habits\?tab=kilas-balik$/)
 
     const again = await openLobby(page)
     await expect(again).toHaveAttribute("data-quality", "diam")
     await fireplace(again).dblclick()
-    await expect(page).toHaveURL(/\/recap$/)
+    await expect(page).toHaveURL(/\/habits\?tab=kilas-balik$/)
   })
 
   test("Enter on a focused hotspot opens its popup", async ({ page }) => {
@@ -291,7 +291,7 @@ test.describe("a hotspot at still quality", () => {
     await expect(card).toContainText("Rangkuman bacaanmu")
     await expect(page).toHaveURL(/\/lobby$/)
     await fireplace(scene).click()
-    await expect(page).toHaveURL(/\/recap$/)
+    await expect(page).toHaveURL(/\/habits\?tab=kilas-balik$/)
   })
 
   test("on a phone a tap on empty space closes the card", async ({

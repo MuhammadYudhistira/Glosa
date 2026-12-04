@@ -22,7 +22,7 @@ test("the recap of this month shows the seeded numbers and shares a story image"
   await markFinished(bookId)
   await seedReadingTime(userId, bookId, todayInZone(), 5400)
 
-  await page.goto("/recap")
+  await page.goto("/habits?tab=kilas-balik")
   await hydrated(page)
   await expect(page.getByRole("heading", { name: "Kilas balik" })).toBeVisible()
   await expect(page.getByText("sejauh ini")).toBeVisible()
@@ -50,7 +50,7 @@ test("the recap of this month shows the seeded numbers and shares a story image"
 test("a month with no reading says so and has no Bagikan", async ({ page }) => {
   const member = await createConfirmedMember()
   await signInAndOnboard(page, member)
-  await page.goto("/recap")
+  await page.goto("/habits?tab=kilas-balik")
   await hydrated(page)
   await expect(page.getByText(/^Belum ada bacaan di /)).toBeVisible({
     timeout: 30_000,
@@ -58,11 +58,11 @@ test("a month with no reading says so and has no Bagikan", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Bagikan" })).toHaveCount(0)
 })
 
-test("the habit panel opens the recap", async ({ page }) => {
+test("the Kilas balik tab opens the recap", async ({ page }) => {
   const member = await createConfirmedMember()
   await signInAndOnboard(page, member)
   await page.goto("/habits")
   await hydrated(page)
   await page.getByRole("link", { name: "Kilas balik" }).click()
-  await expect(page).toHaveURL(/\/recap$/)
+  await expect(page).toHaveURL(/\/habits\?tab=kilas-balik$/)
 })
