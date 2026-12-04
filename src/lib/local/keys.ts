@@ -13,3 +13,5 @@ export const VOCAB_SEEN_KEY = "glosa:vocab-seen"
 export const ROOM_SEEN_KEY = "glosa:room-seen"
 /** Set once the lobby's "tap a thing to see its name" line has been shown on this device (spec 3G §3.4). */
 export const PLACE_HINT_KEY = "glosa:place-hint-seen"
+/** Set once the intro from outside the library has played on this device (spec 3H §4.1); the version lets a new design play it again. */
+export const INTRO_SEEN_KEY = "glosa:intro-seen-v1"
