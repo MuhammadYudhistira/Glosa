@@ -20,7 +20,6 @@ export const RING_STRONG_SCALE = 1.2
  */
 const RING_AT: Partial<Record<HotspotId, Point3>> = {
   rak: [4.3, 0.02, 1.85],
-  "meja-baca": [2.85, 0.02, 3.0],
   katalog: [1.1, 0.02, 6.2],
   "peta-bintang": [0.6, FLOOR2 + 0.02, 2.75],
 }

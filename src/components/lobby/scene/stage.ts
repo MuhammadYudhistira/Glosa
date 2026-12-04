@@ -40,7 +40,9 @@ import {
   startView,
 } from "./projection"
 import { MEASURE_MS, type Quality, nextQuality } from "./quality"
+import { buildWindowLights } from "./lights"
 import { buildRoom } from "./room"
+import { buildTextures } from "./textures"
 
 /**
  * normal: the lobby. still: the poster image (high-tier look, one frame).
@@ -122,6 +124,11 @@ function pixelRatio(quality: Quality, mode: StageMode): number {
     : 1
 }
 
+/** Every sprite of a kind of glow shares one material: its opacity is the level. */
+function glowOpacity(glows: ReadonlyArray<THREE.Sprite>, level: number) {
+  for (const glow of glows) glow.material.opacity = level
+}
+
 function disposeTree(root: THREE.Object3D) {
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return
@@ -197,8 +204,8 @@ function buildStage(
   const shadowCamera = key.shadow.camera
   shadowCamera.left = -9
   shadowCamera.right = 9
-  shadowCamera.top = 9
-  shadowCamera.bottom = -9
+  shadowCamera.top = 11
+  shadowCamera.bottom = -6
   shadowCamera.near = 1
   shadowCamera.far = 80
   shadowCamera.updateProjectionMatrix()
@@ -249,8 +256,11 @@ function buildStage(
   const built = (() => {
     try {
       const kit = createKit(scene)
+      const textures = buildTextures(kit)
       return {
-        room: buildRoom(kit),
+        textures,
+        room: buildRoom(kit, textures),
+        windows: buildWindowLights(kit, textures),
         people: buildPeople(kit, options.anda),
       }
     } catch (error) {
@@ -258,7 +268,9 @@ function buildStage(
       throw error
     }
   })()
-  const { people } = built
+  const { people, room, windows, textures } = built
+  room.desk.light.visible = quality !== "rendah"
+  windows.setTier(quality)
   const motion = createMotion(people)
   motion.update(0, 0)
   // The still image (mode "still") and the camera-bounds test have no rings.
@@ -280,6 +292,14 @@ function buildStage(
     t: number
   } | null = null
 
+  /**
+   * The sky the glass shows is painted again only when the mood changes: for
+   * the first rig, and during a blend at every quarter of it (each paint is
+   * three canvases), and at its end.
+   */
+  let paintedSky: LightRig["sky"] | null = null
+  let paintedAt = 0
+
   /** Sets every light to a rig (spec 3F §3.4) and the room to its signals (§3.6). */
   function applyRig(rig: LightRig) {
     if (mode !== "test") background.set(rig.background)
@@ -293,9 +313,38 @@ function buildStage(
       centre.y + rig.sunPosition[1],
       centre.z + rig.sunPosition[2]
     )
+    if (
+      rig.sky !== paintedSky &&
+      (blend >= 1 || Math.abs(blend - paintedAt) >= 0.25)
+    ) {
+      textures.paintSky(rig.sky)
+      paintedSky = rig.sky
+      paintedAt = blend
+    }
+    windows.setLook({
+      color: rig.window.color,
+      window: rig.window.intensity,
+      beam: rig.beam.dir,
+      beamColor: rig.beam.color,
+      beamStrength: rig.beam.strength,
+    })
     // In a moment of change, what changed comes in from the last visit's
-    // room. The fire, the lamps and the pile are wired in Task 9.
-    signalLevels(signals, moment && { ...moment, k: easeOut(moment.t) })
+    // room. The pile is wired in Task 9.
+    const { fire, desk } = signalLevels(
+      signals,
+      moment && { ...moment, k: easeOut(moment.t) }
+    )
+    const candleGlow = Math.min(1, rig.candles)
+    room.candles.light.intensity = 24 * rig.candles
+    glowOpacity(room.candles.glows, candleGlow)
+    const fireLevel = rig.fire * fire
+    room.fire.light.intensity = 22 * fireLevel
+    glowOpacity(room.fire.glows, Math.min(1, fireLevel))
+    for (const flame of room.fire.flames)
+      flame.scale.setScalar(0.35 + 0.65 * fire)
+    const deskLevel = 0.35 + 0.65 * desk
+    room.desk.light.intensity = 3.5 * rig.candles * deskLevel
+    glowOpacity(room.desk.glows, Math.min(1, rig.candles * deskLevel))
     renderer.toneMappingExposure = rig.exposure
   }
 
@@ -369,8 +418,11 @@ function buildStage(
     renderer.setPixelRatio(pixelRatio(next, mode))
     bloom.enabled = fancy && next === "tinggi"
     controls.enableDamping = animates()
-    // Shadows belong to the high tier (spec 3F §3.5); the point lights join them in Task 9.
+    // Shadows belong to the high tier (spec 3F §3.5). Of the point lights the
+    // low tier keeps the fire's and the chandelier's (at most two, spec 3H §5.3).
     key.castShadow = fancy && next === "tinggi"
+    room.desk.light.visible = next !== "rendah"
+    windows.setTier(next)
     // The loop stops at "diam": "Anda" must not stay frozen mid-walk or
     // mid-activity, nor the light mid-blend.
     if (next === "diam") {
@@ -619,6 +671,9 @@ function buildStage(
       controls.dispose()
       highlight?.dispose()
       releaseScene()
+      room.dispose()
+      windows.dispose()
+      textures.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
       canvas.remove()

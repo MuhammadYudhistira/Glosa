@@ -32,8 +32,14 @@ describe("mixRig", () => {
     expect(mixRig(RIGS.day, RIGS.night, 0)).toEqual(RIGS.day)
     expect(mixRig(RIGS.day, RIGS.night, 1)).toEqual(RIGS.night)
     const half = mixRig(RIGS.day, RIGS.night, 0.5)
-    expect(half.lamps).toBeCloseTo((RIGS.day.lamps + RIGS.night.lamps) / 2)
+    expect(half.candles).toBeCloseTo(
+      (RIGS.day.candles + RIGS.night.candles) / 2
+    )
+    expect(half.window.intensity).toBeCloseTo(
+      (RIGS.day.window.intensity + RIGS.night.window.intensity) / 2
+    )
     expect(half.background).toMatch(/^#[0-9a-f]{6}$/)
+    expect(half.sky.colors[0]).toMatch(/^#[0-9a-f]{6}$/)
   })
 
   it("clamps k, treats NaN as 0 and never returns the shared rigs", () => {
@@ -43,12 +49,33 @@ describe("mixRig", () => {
     const copy = mixRig(RIGS.day, RIGS.night, 0)
     expect(copy).not.toBe(RIGS.day)
     expect(copy.sunPosition).not.toBe(RIGS.day.sunPosition)
+    expect(copy.sky).not.toBe(RIGS.day.sky)
+    expect(copy.beam.dir).not.toBe(RIGS.day.beam.dir)
     expect(mixRig(RIGS.day, RIGS.night, 1)).not.toBe(RIGS.night)
   })
 
-  it("has lamps off by day and on at dusk and night", () => {
-    expect(RIGS.day.lamps).toBe(0)
-    expect(RIGS.dusk.lamps).toBeGreaterThan(0)
-    expect(RIGS.night.lamps).toBeGreaterThan(0)
+  it("takes the sky's flags from the second rig from half way", () => {
+    expect(mixRig(RIGS.day, RIGS.night, 0.49).sky.stars).toBe(false)
+    expect(mixRig(RIGS.day, RIGS.night, 0.5).sky.stars).toBe(true)
+    expect(mixRig(RIGS.day, RIGS.night, 0.5).sky.town).toBe(true)
+  })
+
+  it("keeps the numbers of the first rig at k = 0", () => {
+    const same = mixRig(RIGS.dusk, RIGS.night, 0)
+    for (const key of [
+      "hemi",
+      "sunIntensity",
+      "candles",
+      "fire",
+      "exposure",
+    ] as const) {
+      expect(same[key]).toBe(RIGS.dusk[key])
+    }
+    expect(same.outside.glow).toBe(RIGS.dusk.outside.glow)
+  })
+
+  it("has the candles low by day and high at night", () => {
+    expect(RIGS.day.candles).toBeLessThan(RIGS.dusk.candles)
+    expect(RIGS.dusk.candles).toBeLessThan(RIGS.night.candles)
   })
 })

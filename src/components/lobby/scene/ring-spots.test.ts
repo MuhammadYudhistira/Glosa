@@ -31,7 +31,7 @@ describe("ring spots", () => {
     const blocked = walkBlockers()
     for (const { id, at } of RING_SPOTS) {
       if (at[1] > 1) continue // the observatory floor is not Anda's
-      // The reading chair's ring lies on the chair itself (spec 3H §3.4).
+      // The desk chair's ring lies on the chair itself (spec 3H §3.4).
       const own = PICK_VOLUMES.some(
         (v) =>
           v.id === id &&
