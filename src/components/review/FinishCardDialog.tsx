@@ -13,6 +13,7 @@ import {
   DIFFICULTY_LABELS,
   type FinishSummary,
 } from "@/lib/review"
+import { SHOP_ENABLED } from "@/lib/shop/flag"
 import { useOnline } from "@/lib/use-online"
 import { useWideScreen } from "@/lib/use-wide-screen"
 import { finishSummaryFn } from "@/server/reviews"
@@ -229,7 +230,7 @@ export function FinishCardDialog({
                       <dd className="font-heading">{summary.saved}</dd>
                     </div>
                   </dl>
-                  {summary.coins > 0 && (
+                  {SHOP_ENABLED && summary.coins > 0 && (
                     <p className="text-sm font-medium">{`+${summary.coins} koin`}</p>
                   )}
                 </>

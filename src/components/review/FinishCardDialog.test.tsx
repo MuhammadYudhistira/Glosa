@@ -66,8 +66,17 @@ describe("FinishCardDialog", () => {
     expect(screen.getByText("dalam 14 hari")).toBeInTheDocument()
     expect(screen.getByText("30")).toBeInTheDocument()
     expect(screen.getByText("9")).toBeInTheDocument()
-    expect(screen.getByText("+50 koin")).toBeInTheDocument()
     expect(screen.queryByText(/paham/i)).toBeNull()
+  })
+
+  it("hides the coin line while the shop is hidden, even with coins", async () => {
+    mocks.finishSummaryFn.mockResolvedValue({
+      ok: true,
+      summary: { ...summary, coins: 5 },
+    })
+    render(<FinishCardDialog {...props} />)
+    await screen.findByText("6 jam 20 menit")
+    expect(screen.queryByText(/koin/)).toBeNull()
   })
 
   it("keeps zeros but leaves the coin line out without coins", async () => {

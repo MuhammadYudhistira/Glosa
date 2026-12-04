@@ -11,7 +11,9 @@ import { placedItems } from "./helpers/shop"
 
 test.use({ timezoneId: HABIT_ZONE })
 
-test("buying a rug places it on the server, and taking it off removes it", async ({
+// The decor shop is hidden (SHOP_ENABLED = false, spec 3H §4.4); /shop redirects
+// to /lobby. Re-enable these with the shop redesign.
+test.skip("buying a rug places it on the server, and taking it off removes it", async ({
   page,
 }) => {
   const member = await createConfirmedMember()
@@ -51,7 +53,9 @@ test("buying a rug places it on the server, and taking it off removes it", async
   await expect.poll(() => placedItems(userId)).toEqual({})
 })
 
-test("a member who has not read yet is asked to read", async ({ page }) => {
+test.skip("a member who has not read yet is asked to read", async ({
+  page,
+}) => {
   const member = await createConfirmedMember()
   await signInAndOnboard(page, member)
   await page.goto("/shop")

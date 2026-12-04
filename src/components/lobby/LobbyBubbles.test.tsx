@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { fireEvent, render, screen } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 import { renderWithRouter } from "@/test/router"
 import { ShelfWelcome, ReadingHint } from "./LobbyBubbles"
 
@@ -26,5 +26,14 @@ describe("lobby bubbles", () => {
     expect(
       screen.getByRole("link", { name: "Project Gutenberg" })
     ).toHaveAttribute("href", "https://www.gutenberg.org")
+  })
+
+  it("offers Bawa buku only when given a handler", () => {
+    const { rerender } = render(<ShelfWelcome />)
+    expect(screen.queryByRole("button", { name: "Bawa buku" })).toBeNull()
+    const onBring = vi.fn()
+    rerender(<ShelfWelcome onBring={onBring} />)
+    fireEvent.click(screen.getByRole("button", { name: "Bawa buku" }))
+    expect(onBring).toHaveBeenCalledOnce()
   })
 })

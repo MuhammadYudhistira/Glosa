@@ -1,4 +1,4 @@
-import { createFileRoute, getRouteApi } from "@tanstack/react-router"
+import { createFileRoute, getRouteApi, redirect } from "@tanstack/react-router"
 import { useEffect } from "react"
 import { LobbyPopup } from "@/components/lobby/LobbyPopup"
 import { ShopPanel } from "@/components/lobby/ShopPanel"
@@ -9,11 +9,15 @@ import {
   refreshShop,
   useShop,
 } from "@/lib/shop/shop-client"
+import { SHOP_ENABLED } from "@/lib/shop/flag"
 import { useOnline } from "@/lib/use-online"
 
 const lobi = getRouteApi("/_member/_lobi")
 
 export const Route = createFileRoute("/_member/_lobi/shop")({
+  beforeLoad: () => {
+    if (!SHOP_ENABLED) throw redirect({ to: "/lobby", replace: true })
+  },
   head: () => ({ meta: [{ title: "Toko dekorasi — Glosa" }] }),
   component: ShopPage,
 })

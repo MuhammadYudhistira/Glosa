@@ -1,5 +1,6 @@
 import { createFileRoute, getRouteApi, useRouter } from "@tanstack/react-router"
 import { LobbyPopup } from "@/components/lobby/LobbyPopup"
+import { TrolleyPanel } from "@/components/lobby/TrolleyPanel"
 import { useMemo, useState } from "react"
 import { BookActions } from "@/components/shelf/BookActions"
 import { BookDetail } from "@/components/shelf/BookDetail"
@@ -55,6 +56,7 @@ function ShelfPage() {
   const [notice, setNotice] = useState("")
   const [searching, setSearching] = useState(Boolean(search.q))
   const [filtering, setFiltering] = useState(false)
+  const [sorting, setSorting] = useState(false)
   // The collection dialog: closed, a new collection, or one to edit.
   const [editing, setEditing] = useState<Collection | "new" | null>(null)
   const koleksi = activeCollection(search.koleksi, collections)
@@ -135,6 +137,18 @@ function ShelfPage() {
             onCreate={() => setEditing("new")}
             onEdit={setEditing}
           />
+          {counts.troli > 0 && (
+            <p className="flex items-center gap-2 text-sm">
+              {`${counts.troli} buku belum diberi genre`}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setSorting(true)}
+              >
+                Atur
+              </Button>
+            </p>
+          )}
           {visible.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {search.q
@@ -207,6 +221,12 @@ function ShelfPage() {
           if (!open) setEditing(null)
         }}
         onDone={onCollectionDone}
+      />
+      <TrolleyPanel
+        open={sorting}
+        onOpenChange={setSorting}
+        books={books.filter((book) => book.genre === null)}
+        onSaved={refresh}
       />
       <UploadPanel open={uploading} onOpenChange={setUploading} usage={usage} />
     </LobbyPopup>
