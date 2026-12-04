@@ -13,22 +13,22 @@ export type WindowLook = {
 }
 
 export type WindowLights = {
-  /** The window's and the rose window's point lights (tinggi only), and the beams. */
+  /** The one window point light (not at rendah), and the beams. */
   setLook: (look: WindowLook) => void
   setTier: (quality: Quality) => void
   dispose: () => void
 }
 
+/** The one light stands for both windows' lights (10 and 8 before). */
+const WINDOW_GAIN = 1.2
+
 /** The two triangles of one face, from corner to corner. */
 const QUAD_UV = [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]
 
-/** The rose window's light is this much of the windows'. */
-const ROSE_SHARE = 0.8
-
 /**
  * The light that comes in through the glass (mockup: `light beams`, `winLight`
- * and `roseLight`): a beam from each tall window to the floor or the far wall,
- * and a point light for the windows and one for the rose window. The beams are
+ * and `roseLight`, merged into one for the light budget): a beam from each tall window to the floor or the far wall,
+ * and one point light between the tall windows and the rose window. The beams are
  * only additive meshes, so they stay at every quality; the point lights are
  * for "tinggi".
  */
@@ -63,11 +63,11 @@ export function buildWindowLights(kit: Kit, textures: Textures): WindowLights {
     return { z, beam, geometry }
   })
 
+  // One light for the windows and the rose window both (spec 3H §5.3: at most
+  // four point lights), between them on the left wall.
   const windowLight = new THREE.PointLight("#cfe0ff", 6, 0, 2)
-  windowLight.position.set(1.2, 2.2, 4.6)
-  const roseLight = new THREE.PointLight("#cfe0ff", 6, 0, 2)
-  roseLight.position.set(1.4, 6.3, 4.55)
-  scene.add(windowLight, roseLight)
+  windowLight.position.set(1.3, 4.2, 4.6)
+  scene.add(windowLight)
 
   return {
     setLook(look) {
@@ -78,13 +78,10 @@ export function buildWindowLights(kit: Kit, textures: Textures): WindowLights {
         fillBeam(geometry, z, dir)
       }
       windowLight.color.set(look.color)
-      windowLight.intensity = look.window
-      roseLight.color.set(look.color)
-      roseLight.intensity = look.window * ROSE_SHARE
+      windowLight.intensity = look.window * WINDOW_GAIN
     },
     setTier(quality) {
       windowLight.visible = quality !== "rendah"
-      roseLight.visible = quality !== "rendah"
     },
     dispose() {
       for (const { beam, geometry } of beams) {
@@ -93,9 +90,7 @@ export function buildWindowLights(kit: Kit, textures: Textures): WindowLights {
       }
       material.dispose()
       windowLight.removeFromParent()
-      roseLight.removeFromParent()
       windowLight.dispose()
-      roseLight.dispose()
     },
   }
 }

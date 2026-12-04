@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { stubCanvas } from "@/test/canvas"
 import { createKit } from "./kit"
 import { buildWindowLights } from "./lights"
+import { buildRoom } from "./room"
 import { buildTextures } from "./textures"
 
 beforeEach(() => {
@@ -34,8 +35,8 @@ const LOOK = {
 }
 
 describe("the window lights (spec 3H §3.2)", () => {
-  it("has the window's and the rose window's point light", () => {
-    expect(build().lights).toHaveLength(2)
+  it("has exactly one point light, so the room stays within four", () => {
+    expect(build().lights).toHaveLength(1)
   })
   it("hides the point lights at the low tier and shows them at the high", () => {
     const { windows, lights } = build()
@@ -47,8 +48,7 @@ describe("the window lights (spec 3H §3.2)", () => {
   it("drives the lights from the look", () => {
     const { windows, lights } = build()
     windows.setLook(LOOK)
-    expect(lights[0].intensity).toBeCloseTo(10)
-    expect(lights[1].intensity).toBeCloseTo(8)
+    expect(lights[0].intensity).toBeCloseTo(12)
   })
   it("makes the beams invisible at strength 0", () => {
     const { windows, beams } = build()
@@ -57,6 +57,26 @@ describe("the window lights (spec 3H §3.2)", () => {
     for (const beam of beams) expect(beam.visible).toBe(false)
     windows.setLook(LOOK)
     for (const beam of beams) expect(beam.visible).toBe(true)
+  })
+  it("keeps the whole study within four point lights, two at the low tier", () => {
+    const scene = new THREE.Scene()
+    const kit = createKit(scene)
+    const textures = buildTextures(kit)
+    const room = buildRoom(kit, textures)
+    const windows = buildWindowLights(kit, textures)
+    const visible = () => {
+      let n = 0
+      scene.traverse((o) => {
+        if (o instanceof THREE.PointLight && o.visible) n += 1
+      })
+      return n
+    }
+    windows.setTier("tinggi")
+    expect(visible()).toBeLessThanOrEqual(4)
+    // What stage.ts does at "rendah": the desk's light and the window's go out.
+    room.desk.light.visible = false
+    windows.setTier("rendah")
+    expect(visible()).toBeLessThanOrEqual(2)
   })
   it("frees what it made", () => {
     const { windows } = build()
