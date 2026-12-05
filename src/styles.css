@@ -1476,6 +1476,17 @@
       left: calc(var(--float-menu-w) + 1.5rem);
     }
   }
+  /* "Lewati" during the intro (spec 3H §4.1): above the phone's dock. */
+  .lobby-intro-skip {
+    position: fixed;
+    right: 1rem;
+    bottom: calc(var(--dock-space) + 0.75rem);
+  }
+  @media (min-width: 1024px) {
+    .lobby-intro-skip {
+      bottom: calc(1rem + env(safe-area-inset-bottom));
+    }
+  }
   /* On a phone the scene ends above the "Lanjutkan membaca" sheet, so the
      room the camera fits is the room the member sees (spec 3G §3.7). Keep
      in sync with uprightPhone() and PHONE_MAX_WIDTH in

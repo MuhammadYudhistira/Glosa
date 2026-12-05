@@ -52,6 +52,10 @@ export type LobbySceneHandle = {
    * it has faded in; nothing without a live 3D scene.
    */
   playMoments: (from: RoomSnapshot, changes: ReadonlyArray<RoomChange>) => void
+  /** The exterior intro (spec 3H §4.1); resolves when it is over, at once without a live 3D scene. */
+  playIntro: () => Promise<void>
+  /** Ends the intro at once. */
+  skipIntro: () => void
 }
 
 type Camera = { view: View; viewport: Viewport }
@@ -99,6 +103,7 @@ export function LobbyScene({
   onEscapePlace,
   onHover,
   onLiveChange,
+  onQualityChange,
   onFail,
   paused = false,
   gallery = NO_GALLERY,
@@ -129,6 +134,8 @@ export function LobbyScene({
   onHover?: (id: HotspotId | null) => void
   /** Whether a live 3D camera is on screen, so showSpot can move it. */
   onLiveChange?: (live: boolean) => void
+  /** The draw quality the scene settled on, and each step down after it. */
+  onQualityChange?: (quality: Quality) => void
   /** The 3D scene could not start or was lost; the still image takes over. */
   onFail?: () => void
   /** Behind a popup: the 3D scene keeps its last frame (spec 1F §4.5). */
@@ -230,7 +237,14 @@ export function LobbyScene({
       if (fading) waitingMoments.current = { from, changes }
       else stageRef.current?.playMoments(from, changes)
     },
+    playIntro: () =>
+      (live ? stageRef.current?.playIntro() : undefined) ?? Promise.resolve(),
+    skipIntro: () => stageRef.current?.skipIntro(),
   }))
+
+  useEffect(() => {
+    if (quality) onQualityChange?.(quality)
+  }, [quality, onQualityChange])
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     const step = PAN_KEYS[event.key]

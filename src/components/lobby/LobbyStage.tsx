@@ -19,7 +19,11 @@ import { LobbyTopBar } from "@/components/lobby/LobbyTopBar"
 import { PlaceCard } from "@/components/lobby/PlaceCard"
 import { PlaceHint } from "@/components/lobby/PlaceHint"
 import { RecentBooks } from "@/components/lobby/RecentBooks"
-import { lobbyHotspots, summarizeLobby } from "@/components/lobby/lobby-data"
+import {
+  type HotspotModel,
+  lobbyHotspots,
+  summarizeLobby,
+} from "@/components/lobby/lobby-data"
 import { usePlaceHint } from "@/components/lobby/place-hint"
 import { type PlaceFacts, placeStatus } from "@/components/lobby/place-status"
 import {
@@ -28,7 +32,11 @@ import {
   readRoomSnapshot,
   rememberRoomSnapshot,
 } from "@/components/lobby/room-memory"
+import { IntroSkip } from "@/components/lobby/IntroSkip"
+import { readIntroSeen, rememberIntroSeen } from "@/components/lobby/intro-seen"
 import { roomSignals } from "@/components/lobby/room-signals"
+import { shouldPlayIntro } from "@/components/lobby/scene/intro"
+import type { Quality } from "@/components/lobby/scene/quality"
 import { type HotspotId, spotOf } from "@/components/lobby/scene/layout"
 import { useAndaSpot } from "@/components/lobby/useAndaSpot"
 import { useSheetHeight } from "@/components/lobby/use-sheet-height"
@@ -48,6 +56,9 @@ import { useOnline } from "@/lib/use-online"
 import { useWideScreen } from "@/lib/use-wide-screen"
 import { useMeetingsTotal, useWordMeetings } from "@/lib/vocab/vocab-client"
 import { rememberVocabSeen, useVocabSeen } from "@/lib/vocab/vocab-seen"
+
+/** No places: the room shows them again once the intro is over. */
+const NO_PLACES: ReadonlyArray<HotspotModel> = []
 
 /** How many highlights the writing desk's status line counts (a full page shows "20+"). */
 const HIGHLIGHT_COUNT_FETCH = 20
@@ -143,6 +154,15 @@ export function LobbyStage({
   const [uploading, setUploading] = useState(false)
   const [readingHint, setReadingHint] = useState(false)
   const [sceneLive, setSceneLive] = useState(false)
+  /** The draw quality the scene settled on; null until it is known. */
+  const [sceneQuality, setSceneQuality] = useState<Quality | null>(null)
+  /** The exterior intro is playing: the places stay inert (spec 3H §4.1). */
+  const [introPlaying, setIntroPlaying] = useState(false)
+  /** Whether the intro has been decided on (played or not) for this visit. */
+  const [introChecked, setIntroChecked] = useState(false)
+  // Over, or never to play: until it is decided on, a known quality means the
+  // check is about to run, and nothing of the room at rest starts before it.
+  const introOver = !introPlaying && (sceneQuality === null || introChecked)
   /** The place whose name card is open (spec 3G §3.1, §3.3). */
   const [chosen, setChosen] = useState<HotspotId | null>(null)
   /** The place Anda is on the way to: it stays lit until its page opens (spec 3G §4). */
@@ -241,7 +261,7 @@ export function LobbyStage({
   // Behind a popup nothing is picked or lit.
   const cardId = paused ? null : chosen
   const hint = usePlaceHint({
-    live: sceneLive,
+    live: sceneLive && introOver,
     popup,
     picked: chosen !== null || hovered !== null,
   })
@@ -270,7 +290,7 @@ export function LobbyStage({
     (habit.status === "ready" || habit.status === "stale") &&
     meetingsTotal !== null
   // Seen: the live 3D room, not behind a popup.
-  const roomSeen = sceneLive && !paused && roomKnown
+  const roomSeen = sceneLive && !paused && roomKnown && introOver
   const momentsPlayed = useRef(false)
   useEffect(() => {
     if (!roomSeen) return
@@ -286,6 +306,32 @@ export function LobbyStage({
     // not played again next time.
     rememberRoomSnapshot(room)
   }, [roomSeen, room])
+
+  // The intro plays once per device, when the live room is first seen, with
+  // its quality known (spec 3H §4.1). It is remembered as it starts: a reload
+  // in the middle does not play it again.
+  useEffect(() => {
+    if (!sceneLive || popup || sceneQuality === null || introChecked) {
+      return
+    }
+    setIntroChecked(true)
+    const play = shouldPlayIntro({
+      seen: readIntroSeen(),
+      quality: sceneQuality,
+      reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)")
+        .matches,
+    })
+    rememberIntroSeen()
+    if (!play) return
+    setIntroPlaying(true)
+    void (sceneRef.current?.playIntro() ?? Promise.resolve())
+      .catch(() => undefined)
+      .finally(() => setIntroPlaying(false))
+  }, [sceneLive, popup, sceneQuality])
+  // The scene going away (it is disposed) ends the intro with it.
+  useEffect(() => {
+    if (!sceneLive) setIntroPlaying(false)
+  }, [sceneLive])
 
   /** The hotspot tapped during the activity, whose page opens instead. */
   const newer = useRef<HotspotId | null>(null)
@@ -420,7 +466,7 @@ export function LobbyStage({
       >
         <LobbyScene
           ref={sceneRef}
-          hotspots={hotspots}
+          hotspots={introPlaying ? NO_PLACES : hotspots}
           gallery={gallery}
           stars={stars}
           signals={signals}
@@ -442,6 +488,7 @@ export function LobbyStage({
           onEscapePlace={() => setChosen(null)}
           describing={cardId ? { id: cardId, domId: statusId } : null}
           onLiveChange={setSceneLive}
+          onQualityChange={setSceneQuality}
           paused={paused}
           allow3d={started3d}
         />
@@ -506,6 +553,9 @@ export function LobbyStage({
             onChanged={refresh}
             onDeleted={onDeleted}
           />
+          {introPlaying && (
+            <IntroSkip onSkip={() => sceneRef.current?.skipIntro()} />
+          )}
           {hint.shown && !cardId && <PlaceHint fine={fine} onDone={hint.end} />}
           {cardId && (
             <PlaceCard

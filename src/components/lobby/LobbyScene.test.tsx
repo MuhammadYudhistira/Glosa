@@ -166,6 +166,18 @@ describe("LobbyScene", () => {
     await expect(ref.current?.perform("peta-bintang")).resolves.toBeUndefined()
     expect(() => ref.current?.skip()).not.toThrow()
     expect(() => ref.current?.playMoments(MOMENT_FROM, ["fire"])).not.toThrow()
+    await expect(ref.current?.playIntro()).resolves.toBeUndefined()
+    expect(() => ref.current?.skipIntro()).not.toThrow()
+  })
+
+  it("tells which quality it settled on", async () => {
+    const onQualityChange = vi.fn()
+    renderScene(desktop, { onQualityChange })
+    await vi.waitFor(() =>
+      expect(onQualityChange).toHaveBeenCalledWith("tinggi")
+    )
+    act(() => canvas.props?.onQuality("rendah"))
+    expect(onQualityChange).toHaveBeenLastCalledWith("rendah")
   })
 
   it("fills the frame's width with the still image, not just the screen's", async () => {
@@ -245,6 +257,14 @@ describe("LobbyScene", () => {
       expect(stage.perform).toHaveBeenCalledWith("rak", { instant: true })
       ref.current?.skip()
       expect(stage.skip).toHaveBeenCalledTimes(1)
+    })
+
+    it("hands the intro and its skip to the live stage", async () => {
+      const { stage, ref } = await goLive()
+      await ref.current?.playIntro()
+      expect(stage.playIntro).toHaveBeenCalledTimes(1)
+      ref.current?.skipIntro()
+      expect(stage.skipIntro).toHaveBeenCalledTimes(1)
     })
 
     it("moves the camera to a spot on showSpot", async () => {

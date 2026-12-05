@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto"
-import { act, fireEvent, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { useRouterState } from "@tanstack/react-router"
 import type { Ref } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -32,6 +32,8 @@ const scene = vi.hoisted(() => ({
     describing?: { id: string; domId: string } | null
     highlight?: string | null
     onLiveChange?: (live: boolean) => void
+    onQualityChange?: (quality: string) => void
+    hotspots?: ReadonlyArray<unknown>
     shelves?: ReadonlyArray<number>
     stars?: { dates: ReadonlyArray<number>; today: number | null }
     bubbles?: Record<string, unknown>
@@ -44,6 +46,8 @@ const handle = vi.hoisted(() => ({
   skip: vi.fn(),
   showSpot: vi.fn(),
   playMoments: vi.fn(),
+  playIntro: vi.fn(() => Promise.resolve()),
+  skipIntro: vi.fn(),
 }))
 vi.mock("./LobbyScene", async () => {
   const { useImperativeHandle } = await import("react")
@@ -198,6 +202,9 @@ describe("LobbyStage", () => {
     handle.skip.mockClear()
     highlights.state = { status: "ready", highlights: [] }
     handle.playMoments.mockClear()
+    handle.playIntro.mockReset()
+    handle.playIntro.mockImplementation(() => Promise.resolve())
+    handle.skipIntro.mockReset()
     habit.status = "ready"
     habit.days = []
     habit.today = "2026-11-03"
@@ -206,6 +213,111 @@ describe("LobbyStage", () => {
     localStorage.clear()
   })
 
+  describe("the intro from outside (spec 3H §4.1)", () => {
+    /** A wide screen that does not ask for reduced motion (the stub says yes to every query). */
+    function stubMotion(reduced: boolean) {
+      stubWideScreen(true)
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        writable: true,
+        value: (query: string) => ({
+          matches: query.includes("reduce") ? reduced : true,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }),
+      })
+    }
+    async function seeRoom(quality: string, reduced = false) {
+      stubMotion(reduced)
+      renderStage(false)
+      await vi.waitFor(() => expect(scene.props).not.toBeNull())
+      await act(async () => scene.props!.onQualityChange!(quality))
+      await act(async () => scene.props!.onLiveChange!(true))
+    }
+
+    it("plays once when the live room is first seen, then never again", async () => {
+      await seeRoom("tinggi")
+      await vi.waitFor(() => expect(handle.playIntro).toHaveBeenCalledTimes(1))
+      expect(localStorage.getItem("glosa:intro-seen-v1")).toBe("1")
+      cleanup()
+      scene.props = null
+      await seeRoom("tinggi")
+      await new Promise((r) => setTimeout(r, 0))
+      expect(handle.playIntro).toHaveBeenCalledTimes(1)
+    })
+
+    it("does not play with the room still or before its quality is known", async () => {
+      await seeRoom("diam")
+      await new Promise((r) => setTimeout(r, 0))
+      expect(handle.playIntro).not.toHaveBeenCalled()
+      expect(screen.queryByRole("button", { name: "Lewati" })).toBeNull()
+    })
+
+    it("does not play with reduced motion", async () => {
+      await seeRoom("tinggi", true)
+      await new Promise((r) => setTimeout(r, 0))
+      expect(handle.playIntro).not.toHaveBeenCalled()
+    })
+
+    it("does not play behind a popup", async () => {
+      stubWideScreen(true)
+      renderStage(true)
+      await vi.waitFor(() => expect(scene.props).not.toBeNull())
+      await act(async () => scene.props!.onQualityChange!("tinggi"))
+      await act(async () => scene.props!.onLiveChange!(true))
+      await new Promise((r) => setTimeout(r, 0))
+      expect(handle.playIntro).not.toHaveBeenCalled()
+    })
+
+    it("shows Lewati while playing; a press skips", async () => {
+      let finish = () => {}
+      handle.playIntro.mockImplementation(
+        () => new Promise<void>((resolve) => (finish = resolve))
+      )
+      handle.skipIntro.mockImplementation(() => finish())
+      await seeRoom("tinggi")
+      fireEvent.click(await screen.findByRole("button", { name: "Lewati" }))
+      expect(handle.skipIntro).toHaveBeenCalled()
+      await vi.waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Lewati" })).toBeNull()
+      )
+    })
+
+    it("keeps the places inert and the hint away while it plays", async () => {
+      let finish = () => {}
+      handle.playIntro.mockImplementation(
+        () => new Promise<void>((resolve) => (finish = resolve))
+      )
+      await seeRoom("tinggi")
+      await screen.findByRole("button", { name: "Lewati" })
+      expect(scene.props?.hotspots).toHaveLength(0)
+      expect(screen.queryByText(/untuk melihat namanya/)).toBeNull()
+      await act(async () => finish())
+      await vi.waitFor(() => expect(scene.props?.hotspots).toHaveLength(4))
+    })
+
+    it("holds the room's changes back until the intro is over", async () => {
+      let finish = () => {}
+      handle.playIntro.mockImplementation(
+        () => new Promise<void>((resolve) => (finish = resolve))
+      )
+      const before: RoomSnapshot = {
+        fire: "bara",
+        deskLamp: false,
+        bookPile: false,
+        stars: 1,
+        month: "2026-11",
+        finished: 0,
+      }
+      localStorage.setItem(ROOM_SEEN_KEY, JSON.stringify(before))
+      habit.days = [{ day: "2026-11-02", seconds: 900, goalMinutes: null }]
+      await seeRoom("tinggi")
+      await screen.findByRole("button", { name: "Lewati" })
+      expect(handle.playMoments).not.toHaveBeenCalled()
+      await act(async () => finish())
+      await vi.waitFor(() => expect(handle.playMoments).toHaveBeenCalled())
+    })
+  })
   it("is the lobby page, with its panels and a live scene", async () => {
     stubWideScreen(true)
     renderStage(false)
