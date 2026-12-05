@@ -28,7 +28,12 @@ export type Activity = {
   acting: boolean
   /** The room plays what changed since the last visit (spec 3F ยง4A.2). */
   moment: boolean
+  /** The ambient motion runs (clouds, fireflies, smoke...): nothing else need change (spec 3H ง5.4). */
+  ambient: boolean
 }
+
+/** Ambient frames are drawn at most this often: 30 a second. */
+const AMBIENT_FRAME_MS = 1000 / 30
 
 export function moving(activity: Activity): boolean {
   return (
@@ -38,8 +43,14 @@ export function moving(activity: Activity): boolean {
     activity.measuring ||
     activity.decor ||
     activity.acting ||
-    activity.moment
+    activity.moment ||
+    activity.ambient
   )
+}
+
+/** Whether the ambient motion is all that runs: its frames may be fewer (30 a second). */
+export function ambientOnly(activity: Activity): boolean {
+  return activity.ambient && !moving({ ...activity, ambient: false })
 }
 
 /** Whether the camera moved visibly from `a` to `b`. */
@@ -71,6 +82,7 @@ export function createFrameLoop({
   step,
   draw,
   canRun,
+  throttle,
   request = (run) => requestAnimationFrame(run),
   cancel = (id) => cancelAnimationFrame(id),
 }: {
@@ -79,6 +91,12 @@ export function createFrameLoop({
   draw: () => void
   /** False where no frame may run (a hidden tab): the loop stops until invalidated again. */
   canRun: () => boolean
+  /**
+   * True while only the ambient motion runs: a frame is then stepped and
+   * drawn no sooner than 1000 / 30 ms after the last one drawn (the time
+   * between stepped frames still counts, so the motion keeps its speed).
+   */
+  throttle?: () => boolean
   request?: (run: (now: number) => void) => number
   cancel?: (id: number) => void
 }): FrameLoop {
@@ -87,11 +105,22 @@ export function createFrameLoop({
   let stepping = false
   /** The last frame's time; null when the loop stopped since. */
   let last: number | null = null
+  /** The last drawn frame's time; null when the loop stopped since. */
+  let lastDrawn: number | null = null
 
   function tick(now: number) {
     frame = 0
     if (disposed || !canRun()) {
       last = null
+      lastDrawn = null
+      return
+    }
+    if (
+      throttle?.() &&
+      lastDrawn !== null &&
+      now - lastDrawn < AMBIENT_FRAME_MS - 1
+    ) {
+      frame = request(tick) // too soon for an ambient-only frame: wait, keep `last`
       return
     }
     const dt = last === null ? 0 : Math.min(MAX_STEP, (now - last) / 1000)
@@ -105,9 +134,11 @@ export function createFrameLoop({
     draw()
     if (more) {
       last = now
+      lastDrawn = now
       frame = request(tick)
     } else {
       last = null
+      lastDrawn = null
     }
   }
 
@@ -120,6 +151,7 @@ export function createFrameLoop({
     invalidate,
     resume() {
       last = null
+      lastDrawn = null
       invalidate()
     },
     dispose() {

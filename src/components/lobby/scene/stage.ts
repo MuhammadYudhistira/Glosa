@@ -19,8 +19,17 @@ import {
 } from "../room-memory"
 import { NEUTRAL_SIGNALS, type RoomSignals } from "../room-signals"
 import { ACTIVITY_OF, facingOf, seatOf } from "./activities"
-import { createFrameLoop, moving, viewMoved } from "./frame-loop"
+import { buildAtmosphere } from "./atmosphere"
+import { buildExterior } from "./exterior"
+import {
+  type Activity,
+  ambientOnly,
+  createFrameLoop,
+  moving,
+  viewMoved,
+} from "./frame-loop"
 import { buildHighlight } from "./highlight"
+import { INTRO_SECONDS, introAt } from "./intro"
 import { createKit } from "./kit"
 import { type HotspotId, type Point2, ROOM, spotOf } from "./layout"
 import { MOMENT_SECONDS, easeOut } from "./moment"
@@ -36,11 +45,13 @@ import {
   type Viewport,
   baseHalfHeight,
   clampView,
+  introView,
   resizeView,
   startView,
 } from "./projection"
 import { MEASURE_MS, type Quality, nextQuality } from "./quality"
 import { buildWindowLights } from "./lights"
+import { buildOutsideLights } from "./outside-lights"
 import { buildRoom } from "./room"
 import { buildTextures } from "./textures"
 
@@ -68,6 +79,11 @@ export type StageOptions = {
   onLost: () => void
   /** The light; by default the device clock's (spec 3F §3.4). */
   mood?: Mood
+  /**
+   * For the harness: the intro held at this second (0: the building seen
+   * from outside), the camera not movable. Without it the intro plays on `playIntro`.
+   */
+  debugIntro?: number
 }
 
 /** A finished book on the gallery: its cover, or a coloured face without one. */
@@ -189,8 +205,8 @@ function buildStage(
   const canvas = renderer.domElement
 
   const scene = new THREE.Scene()
-  const background = new THREE.Color(mode === "test" ? "#ff00ff" : "#1b120c")
-  scene.background = background
+  // The camera-bounds test sees a plain magenta void; every other mode, the sky.
+  scene.background = new THREE.Color(mode === "test" ? "#ff00ff" : "#1b120c")
 
   // One sky light and one key light (the sun, or the moon at night) that
   // casts the shadows; the lamps and the fire add point lights (tinggi only).
@@ -234,10 +250,13 @@ function buildStage(
 
   // Frames run only while something changes (spec 3F §3.6: nothing moves
   // on its own). Made before the parts, whose onChange asks for a frame.
+  /** What the last frame's step said was moving: when only the ambient motion is, frames come 30 a second. */
+  let lastActivity: Activity | null = null
   const loop = createFrameLoop({
     step,
     draw: () => composer.render(),
     canRun: () => !document.hidden,
+    throttle: () => lastActivity !== null && ambientOnly(lastActivity),
   })
   const requestRender = () => loop.invalidate()
 
@@ -257,10 +276,23 @@ function buildStage(
     try {
       const kit = createKit(scene)
       const textures = buildTextures(kit)
+      const room = buildRoom(kit, textures)
+      const windows = buildWindowLights(kit, textures)
+      const exterior = buildExterior(kit, textures)
       return {
         textures,
-        room: buildRoom(kit, textures),
-        windows: buildWindowLights(kit, textures),
+        room,
+        windows,
+        exterior,
+        atmosphere: buildAtmosphere(kit, {
+          dust: room.dust,
+          roof: exterior.roof,
+          shell: exterior.shell,
+        }),
+        outsideLights: buildOutsideLights(kit, {
+          desk: room.desk.light,
+          windows,
+        }),
         people: buildPeople(kit, options.anda),
       }
     } catch (error) {
@@ -268,9 +300,25 @@ function buildStage(
       throw error
     }
   })()
-  const { people, room, windows, textures } = built
-  room.desk.light.visible = quality !== "rendah"
-  windows.setTier(quality)
+  const {
+    people,
+    room,
+    windows,
+    textures,
+    exterior,
+    atmosphere,
+    outsideLights,
+  } = built
+  outsideLights.setTier(quality)
+  if (mode === "test") {
+    // The camera-bounds test counts the void: nothing may stand in it.
+    for (const name of ["island", "clouds"]) {
+      const object = scene.getObjectByName(name)
+      if (object) object.visible = false
+    }
+  } else {
+    scene.background = exterior.background
+  }
   const motion = createMotion(people)
   motion.update(0, 0)
   // The still image (mode "still") and the camera-bounds test have no rings.
@@ -302,7 +350,6 @@ function buildStage(
 
   /** Sets every light to a rig (spec 3F §3.4) and the room to its signals (§3.6). */
   function applyRig(rig: LightRig) {
-    if (mode !== "test") background.set(rig.background)
     hemi.color.set(rig.hemiSky)
     hemi.groundColor.set(rig.hemiGround)
     hemi.intensity = rig.hemi
@@ -321,6 +368,9 @@ function buildStage(
       paintedSky = rig.sky
       paintedAt = blend
     }
+    exterior.setLook(rig.outside)
+    atmosphere.setLook(rig.outside, rig.outside.glow)
+    outsideLights.setLook(rig.outside)
     windows.setLook({
       color: rig.window.color,
       window: rig.window.intensity,
@@ -401,6 +451,16 @@ function buildStage(
   }
 
   let paused = false
+  /** The intro under way (spec 3H §4.1); `hold`: stopped at its second, for the harness. */
+  let intro: {
+    t: number
+    hold: boolean
+    resolve: () => void
+    done: Promise<void>
+  } | null = null
+  /** The ambient motion (spec 3H §5.4): the high tier of the moving room, not behind a popup. */
+  const ambientOn = () => mode === "normal" && quality === "tinggi" && !paused
+  atmosphere.setOn(ambientOn())
   // The animation's own time: it moves only while frames run, so nothing
   // jumps after a pause, a hidden tab or an idle spell.
   let clock = performance.now() / 1000
@@ -421,11 +481,12 @@ function buildStage(
     // Shadows belong to the high tier (spec 3F §3.5). Of the point lights the
     // low tier keeps the fire's and the chandelier's (at most two, spec 3H §5.3).
     key.castShadow = fancy && next === "tinggi"
-    room.desk.light.visible = next !== "rendah"
-    windows.setTier(next)
+    outsideLights.setTier(next)
+    atmosphere.setOn(ambientOn())
     // The loop stops at "diam": "Anda" must not stay frozen mid-walk or
     // mid-activity, nor the light mid-blend.
     if (next === "diam") {
+      endIntro()
       motion.finishWalk()
       motion.skip()
       finishBlend()
@@ -455,7 +516,10 @@ function buildStage(
   /** One frame's change; true while something still moves (see Activity). */
   function step(now: number, dt: number): boolean {
     // Still, "diam" and behind a popup: a frame only shows what was set.
-    if (!animates() || paused) return false
+    if (!animates() || paused) {
+      lastActivity = null
+      return false
+    }
     clock += dt
     let relight = false
     if (blend < 1) {
@@ -470,18 +534,76 @@ function buildStage(
     }
     if (relight) applyRig(current)
     motion.update(clock, dt)
-    gliding = false
-    controls.update()
+    atmosphere.update(clock, dt)
+    if (intro) {
+      if (!intro.hold) {
+        intro.t += dt
+        introFrame()
+        if (intro.t >= INTRO_SECONDS) endIntro()
+      }
+    } else {
+      gliding = false
+      controls.update()
+    }
     measure(now)
-    return moving({
+    lastActivity = {
       walking: motion.walking(),
       panning: gliding,
       blending: blend < 1,
       measuring,
       decor: false,
       acting: motion.acting(),
-      moment: moment !== null,
+      // The intro is a moment too: it runs frame after frame (not when held).
+      moment: moment !== null || (intro !== null && !intro.hold),
+      ambient: ambientOn(),
+    }
+    return moving(lastActivity)
+  }
+
+  /** The shell's opacity and the roof's lift, with the lights that go with them. */
+  function showShell(opacity: number, lift: number) {
+    exterior.setShell(opacity, lift)
+    outsideLights.setShell(opacity)
+  }
+
+  /** The intro at its time: the shell fades, the roof lifts, the camera comes in. */
+  function introFrame() {
+    const f = introAt(intro?.t ?? INTRO_SECONDS)
+    showShell(f.shell, f.roofLift)
+    view = introView(f.camera, viewport)
+    frameCamera()
+  }
+
+  /** No promise may wait on an intro that is gone. */
+  function dropIntro() {
+    if (!intro) return
+    const { resolve } = intro
+    intro = null
+    resolve()
+  }
+
+  /** Ends the intro (it ran out, was skipped, or the room stopped moving): the room as it begins. */
+  function endIntro() {
+    if (!intro) return
+    dropIntro()
+    showShell(0, 0)
+    view = startView(viewport)
+    controls.enabled = true
+    frameCamera()
+    options.onView(view, viewport)
+    requestRender()
+  }
+
+  function startIntro(t: number, hold: boolean) {
+    let resolve = () => {}
+    const done = new Promise<void>((next) => {
+      resolve = next
     })
+    intro = { t, hold, resolve, done }
+    controls.enabled = false
+    introFrame()
+    requestRender()
+    return done
   }
 
   /** Ends a moment of change at once: the room as it is now. */
@@ -521,6 +643,8 @@ function buildStage(
 
   /** After every pan or zoom: keep the view inside the map (spec 1D §3.1). */
   function onControlsChange() {
+    // The intro moves the camera itself, past the room's bounds.
+    if (intro) return
     const { x, y, z } = controls.target
     const wanted: View = { target: [x, y, z], zoom: camera.zoom }
     // Pushing against the map's edge still glides: the damping runs down.
@@ -551,10 +675,15 @@ function buildStage(
     renderer.setSize(width, height)
     composer.setPixelRatio(renderer.getPixelRatio())
     composer.setSize(width, height)
-    // A camera still at its first view keeps the new size's first view.
-    view = resizeView(view, before, viewport)
-    frameCamera()
-    options.onView(view, viewport)
+    exterior.resizeBackground(width / height)
+    if (intro) {
+      introFrame()
+    } else {
+      // A camera still at its first view keeps the new size's first view.
+      view = resizeView(view, before, viewport)
+      frameCamera()
+      options.onView(view, viewport)
+    }
     requestRender()
   }
 
@@ -570,6 +699,9 @@ function buildStage(
 
   frameCamera()
   resize()
+  if (options.debugIntro !== undefined && mode !== "test") {
+    void startIntro(options.debugIntro, true)
+  }
   // Listeners last, so a build that throws leaves none behind.
   controls.addEventListener("change", onControlsChange)
   const observer = new ResizeObserver(resize)
@@ -603,6 +735,7 @@ function buildStage(
       requestRender()
     },
     setView(next) {
+      if (intro) return
       view = clampView(next, viewport)
       frameCamera()
       options.onView(view, viewport)
@@ -643,12 +776,22 @@ function buildStage(
       requestRender()
     },
     playIntro() {
-      return Promise.resolve()
+      if (intro) return intro.done
+      if (!animates() || paused) {
+        showShell(0, 0)
+        return Promise.resolve()
+      }
+      return startIntro(0, false)
     },
-    skipIntro() {},
+    skipIntro() {
+      endIntro()
+    },
     setPaused(next) {
       if (next === paused) return
       paused = next
+      atmosphere.setOn(ambientOn())
+      // The intro is not played behind a popup.
+      if (next) endIntro()
       // The time spent paused does not count (the loop stopped), and the
       // speed check starts over. An activity under way ends in its pose
       // (its page must not wait behind the popup); a plain walk goes on
@@ -661,6 +804,7 @@ function buildStage(
     },
     dispose() {
       // No promise may be left waiting on a stage that is gone.
+      dropIntro()
       motion.skip()
       loop.dispose()
       clearTimeout(moodTimer)
@@ -670,6 +814,9 @@ function buildStage(
       controls.removeEventListener("change", onControlsChange)
       controls.dispose()
       highlight?.dispose()
+      outsideLights.dispose()
+      atmosphere.dispose()
+      exterior.dispose()
       releaseScene()
       room.dispose()
       windows.dispose()

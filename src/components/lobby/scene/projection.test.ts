@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { ANDA_START, ROOM, type Point3, spotOf } from "./layout"
 import {
+  INTRO_VIEW,
   MAX_ZOOM,
   MIN_ZOOM,
   SCREEN_RIGHT,
@@ -11,6 +12,7 @@ import {
   clampView,
   SCREEN_OUT,
   halfExtents,
+  introView,
   movedOnScreen,
   panBy,
   project,
@@ -309,5 +311,30 @@ describe("resizeView", () => {
       startView(wide)
     )
     expect(startView(wide)).toEqual(clampView(startView(DESKTOP), wide))
+  })
+})
+
+describe("introView (spec 3H §4.1)", () => {
+  it("ends at the room's first view and starts at the outside view", () => {
+    for (const viewport of [DESKTOP, PHONE]) {
+      expect(introView(1, viewport)).toEqual(startView(viewport))
+      const outside = introView(0, viewport)
+      expect(outside.zoom).toBe(INTRO_VIEW.zoom)
+      expect(outside.target).toEqual(INTRO_VIEW.target)
+    }
+  })
+  it("sees the whole building: it may zoom out past MIN_ZOOM", () => {
+    expect(INTRO_VIEW.zoom).toBeLessThan(MIN_ZOOM)
+    expect(introView(0.5, DESKTOP).zoom).toBeLessThan(MIN_ZOOM)
+  })
+  it("moves between the two without clamping to the room", () => {
+    const half = introView(0.5, DESKTOP)
+    const start = startView(DESKTOP)
+    expect(half.zoom).toBeCloseTo((INTRO_VIEW.zoom + start.zoom) / 2)
+    for (let i = 0; i < 3; i++) {
+      expect(half.target[i]).toBeCloseTo(
+        (INTRO_VIEW.target[i] + start.target[i]) / 2
+      )
+    }
   })
 })

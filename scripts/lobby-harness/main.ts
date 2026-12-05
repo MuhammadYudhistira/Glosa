@@ -28,11 +28,21 @@ const mood: Mood =
   moodParam === "day" || moodParam === "dusk" ? moodParam : "night"
 const host = document.getElementById("stage")
 if (!host) throw new Error("#stage is missing")
+// ?intro=hold|<seconds>|play: the intro from outside (spec 3H §4.1), held at
+// its start or at that second (mode=normal), or played right through.
+const introParam = params.get("intro")
+const heldAt =
+  introParam === "hold"
+    ? 0
+    : introParam !== null && introParam !== "play" && introParam !== ""
+      ? Number(introParam)
+      : undefined
 
 const stage = await createStage({
   host,
   mode,
   mood,
+  debugIntro: Number.isFinite(heldAt) ? heldAt : undefined,
   quality: mode === "test" ? "diam" : "tinggi",
   view: startView({ width: host.clientWidth, height: host.clientHeight }),
   anda: ANDA_START,
@@ -126,8 +136,7 @@ if (fromParam) {
   stage.playMoments(JSON.parse(fromParam) as RoomSnapshot, changes)
   wait = Number(params.get("wait") ?? 1200)
 }
-// ?intro=1: the intro from outside (spec 3H §4.1; Task 7 gives it a body).
-if (params.get("intro") === "1") await stage.playIntro()
+if (introParam === "play") await stage.playIntro()
 document.body.dataset.books = String(stage.books)
 // For a script or the devtools to drive the room (walk, mood, pause).
 Object.assign(window, { lobbyStage: stage })

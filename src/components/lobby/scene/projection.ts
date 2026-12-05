@@ -170,6 +170,31 @@ export function startView(viewport: Viewport): View {
   )
 }
 
+/**
+ * Where the camera is while the building is seen from outside (spec 3H §4.1):
+ * the angle is the same, only the zoom and the target differ. The zoom is
+ * below MIN_ZOOM: the whole building and its island fit; the target is the
+ * middle of both, a little below the room's.
+ */
+export const INTRO_VIEW: { zoom: number; target: Point3 } = {
+  zoom: 0.6,
+  target: [4, 3.4, 4],
+}
+
+/**
+ * The camera during the intro: k = 0 outside (INTRO_VIEW), k = 1 at the
+ * room's first view. Not kept inside the room, and zoom may go below MIN_ZOOM,
+ * so it must not be handed to the controls or to `clampView`.
+ */
+export function introView(k: number, viewport: Viewport): View {
+  const start = startView(viewport)
+  const mix = (a: number, b: number) => a * (1 - k) + b * k
+  return {
+    zoom: mix(INTRO_VIEW.zoom, start.zoom),
+    target: pointOf((axis) => mix(INTRO_VIEW.target[axis], start.target[axis])),
+  }
+}
+
 /** A zoom that changed by more than this share shows on screen as a move. */
 const ZOOM_SLOP = 0.01
 

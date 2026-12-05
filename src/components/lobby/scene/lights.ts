@@ -16,6 +16,8 @@ export type WindowLights = {
   /** The one window point light (not at rendah), and the beams. */
   setLook: (look: WindowLook) => void
   setTier: (quality: Quality) => void
+  /** The light stays out while the building is seen from outside (spec 3H §4.1: the budget of four). */
+  hold: (held: boolean) => void
   dispose: () => void
 }
 
@@ -68,6 +70,11 @@ export function buildWindowLights(kit: Kit, textures: Textures): WindowLights {
   const windowLight = new THREE.PointLight("#cfe0ff", 6, 0, 2)
   windowLight.position.set(1.3, 4.2, 4.6)
   scene.add(windowLight)
+  let tier: Quality = "tinggi"
+  let held = false
+  const refresh = () => {
+    windowLight.visible = tier !== "rendah" && !held
+  }
 
   return {
     setLook(look) {
@@ -81,7 +88,12 @@ export function buildWindowLights(kit: Kit, textures: Textures): WindowLights {
       windowLight.intensity = look.window * WINDOW_GAIN
     },
     setTier(quality) {
-      windowLight.visible = quality !== "rendah"
+      tier = quality
+      refresh()
+    },
+    hold(next) {
+      held = next
+      refresh()
     },
     dispose() {
       for (const { beam, geometry } of beams) {

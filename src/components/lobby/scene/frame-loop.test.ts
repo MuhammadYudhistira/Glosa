@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
   type Activity,
   MAX_STEP,
+  ambientOnly,
   createFrameLoop,
   moving,
   viewMoved,
@@ -64,6 +65,7 @@ const IDLE: Activity = {
   decor: false,
   acting: false,
   moment: false,
+  ambient: false,
 }
 
 describe("what keeps the frames coming (spec 3F §3.6)", () => {
@@ -77,6 +79,17 @@ describe("what keeps the frames coming (spec 3F §3.6)", () => {
       expect(moving({ ...IDLE, [reason]: true })).toBe(true)
     }
   )
+})
+
+describe("ambientOnly (spec 3H �5.4)", () => {
+  it("is true when only the ambient motion runs", () => {
+    expect(ambientOnly({ ...IDLE, ambient: true })).toBe(true)
+  })
+  it("is false when nothing runs, or anything else does too", () => {
+    expect(ambientOnly(IDLE)).toBe(false)
+    expect(ambientOnly({ ...IDLE, ambient: true, walking: true })).toBe(false)
+    expect(ambientOnly({ ...IDLE, ambient: true, measuring: true })).toBe(false)
+  })
 })
 
 describe("viewMoved", () => {
@@ -192,5 +205,65 @@ describe("createFrameLoop", () => {
     loop.invalidate()
     expect(frames.pending()).toBe(0)
     expect(draw).not.toHaveBeenCalled()
+  })
+
+  it("draws ambient-only frames at most 30 times a second", () => {
+    const frames: Array<(now: number) => void> = []
+    const draw = vi.fn()
+    const loop = createFrameLoop({
+      step: () => true,
+      draw,
+      canRun: () => true,
+      throttle: () => true,
+      request: (run) => frames.push(run),
+      cancel: () => undefined,
+    })
+    loop.invalidate()
+    for (let i = 0; i <= 60; i++) frames.shift()?.(i * (1000 / 60)) // one second at 60 Hz
+    expect(draw.mock.calls.length).toBeGreaterThanOrEqual(29)
+    expect(draw.mock.calls.length).toBeLessThanOrEqual(31)
+  })
+
+  it("steps by the time since the last drawn frame while throttled", () => {
+    const frames: Array<(now: number) => void> = []
+    const dts: Array<number> = []
+    const loop = createFrameLoop({
+      step: (_now, dt) => {
+        dts.push(dt)
+        return true
+      },
+      draw: () => undefined,
+      canRun: () => true,
+      throttle: () => true,
+      request: (run) => frames.push(run),
+      cancel: () => undefined,
+    })
+    loop.invalidate()
+    for (let i = 0; i <= 6; i++) frames.shift()?.(i * (1000 / 60))
+    // The skipped frames do not step: the motion does not slow down.
+    expect(dts.length).toBeLessThan(5)
+    expect(dts.slice(1).every((dt) => Math.abs(dt - 1 / 30) < 0.003)).toBe(true)
+  })
+
+  it("draws the first frame after a stop at once, throttled or not", () => {
+    const frames: Array<(now: number) => void> = []
+    const draw = vi.fn()
+    let more = true
+    const loop = createFrameLoop({
+      step: () => more,
+      draw,
+      canRun: () => true,
+      throttle: () => true,
+      request: (run) => frames.push(run),
+      cancel: () => undefined,
+    })
+    loop.invalidate()
+    frames.shift()?.(0)
+    more = false
+    for (let i = 1; i <= 3 && frames.length > 0; i++) frames.shift()?.(i * 40)
+    const drawn = draw.mock.calls.length
+    loop.invalidate() // a tap, 5 ms later
+    frames.shift()?.(3 * 40 + 5)
+    expect(draw.mock.calls.length).toBe(drawn + 1)
   })
 })

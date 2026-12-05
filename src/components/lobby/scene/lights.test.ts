@@ -45,6 +45,19 @@ describe("the window lights (spec 3H §3.2)", () => {
     windows.setTier("tinggi")
     for (const light of lights) expect(light.visible).toBe(true)
   })
+  it("holds the point light back during the intro and gives it back after", () => {
+    const { windows, lights } = build()
+    windows.setTier("tinggi")
+    windows.hold(true)
+    for (const light of lights) expect(light.visible).toBe(false)
+    windows.hold(false)
+    for (const light of lights) expect(light.visible).toBe(true)
+    // Held at the low tier it stays out, however the hold goes.
+    windows.setTier("rendah")
+    windows.hold(true)
+    windows.hold(false)
+    for (const light of lights) expect(light.visible).toBe(false)
+  })
   it("drives the lights from the look", () => {
     const { windows, lights } = build()
     windows.setLook(LOOK)
