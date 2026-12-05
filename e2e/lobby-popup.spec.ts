@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { SHERLOCK, seedBook } from "./helpers/books"
+import { markIntroSeen } from "./helpers/lobby"
 import {
   createConfirmedMember,
   hydrated,
@@ -17,6 +18,7 @@ const navOf = (page: Page) =>
 const sceneOf = (page: Page) => page.locator(".lobby-scene")
 
 async function memberInLobby(page: Page) {
+  await markIntroSeen(page)
   const member = await createConfirmedMember()
   await signInAndOnboard(page, member)
   await hydrated(page)
@@ -115,16 +117,16 @@ test.describe("desktop", () => {
     await expect(page.locator(".lobby-account")).not.toHaveAttribute("open")
   })
 
-  test("Escape returns the focus to the 3D hotspot that opened Rak Saya", async ({
+  test("Escape returns the focus to the hotspot that opened Rak Saya", async ({
     page,
   }) => {
     await memberInLobby(page)
     const hotspot = page
       .getByRole("region", { name: "Adegan ruang baca" })
-      .getByRole("button", { name: "Fiksi & Sastra", exact: true })
+      .getByRole("button", { name: "Rak buku", exact: true })
     await hotspot.focus()
     await hotspot.press("Enter")
-    await expect(page).toHaveURL(/\/shelf\?genre=fiksi_sastra$/)
+    await expect(page).toHaveURL(/\/shelf$/)
     await expect(popupOf(page, "Rak Saya")).toBeVisible()
 
     await page.keyboard.press("Escape")
@@ -133,7 +135,7 @@ test.describe("desktop", () => {
     await expect(
       page
         .getByRole("region", { name: "Adegan ruang baca" })
-        .getByRole("button", { name: "Fiksi & Sastra", exact: true })
+        .getByRole("button", { name: "Rak buku", exact: true })
     ).toBeFocused()
   })
 

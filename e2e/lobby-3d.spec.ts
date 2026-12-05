@@ -109,7 +109,7 @@ test("the room never leaves the screen", async ({ page }) => {
   }
 })
 
-test("a hotspot on the 3D scene opens the upload", async ({ page }) => {
+test("a hotspot on the 3D scene opens its page", async ({ page }) => {
   test.setTimeout(300_000)
   await signInAndOnboard(page, await createConfirmedMember())
   const scene = sceneOf(page)
@@ -117,9 +117,7 @@ test("a hotspot on the 3D scene opens the upload", async ({ page }) => {
   const desk = await centreOf(page, "Meja tulis")
   // The mouse is a fine pointer: one click opens (no name card).
   await page.mouse.click(desk.x, desk.y)
-  await expect(
-    page.getByRole("dialog", { name: "Bawa buku ke rak" })
-  ).toBeVisible()
+  await expect(page).toHaveURL(/\/vocabulary$/)
 })
 
 test("with reduced motion the 3D lobby stays still", async ({ page }) => {
@@ -130,9 +128,9 @@ test("with reduced motion the 3D lobby stays still", async ({ page }) => {
   await expect(scene).toHaveAttribute("data-quality", "diam")
   await expect(scene.locator("canvas")).toBeVisible({ timeout: 120_000 })
   // Still quality acts at once: no walk first.
-  const at = await centreOf(page, "Kilas balik")
+  const at = await centreOf(page, "Peta bintang")
   await page.mouse.click(at.x, at.y)
-  await expect(page).toHaveURL(/\/habits\?tab=kilas-balik$/)
+  await expect(page).toHaveURL(/\/habits$/)
 })
 
 test("the 3D scene stays loaded behind Rak Saya", async ({ page }) => {
@@ -156,6 +154,34 @@ test("the 3D scene stays loaded behind Rak Saya", async ({ page }) => {
     "data-e2e-mark",
     "1"
   )
+})
+
+// SwiftShader ends at "diam" quality, where no intro plays (spec 3H §4.1): a
+// first visit shows no "Lewati", the four places are there at once, and the
+// device is marked so a live room does not play it later either.
+test("a first visit at still quality plays no intro: no Lewati, the four places at once", async ({
+  page,
+}) => {
+  test.setTimeout(300_000)
+  await signInAndOnboard(page, await createConfirmedMember())
+  const scene = sceneOf(page)
+  await expect(scene).toHaveAttribute("data-quality", "diam")
+  await expect(scene.locator("canvas")).toBeVisible({ timeout: 120_000 })
+  await expect(page.getByRole("button", { name: "Lewati" })).toHaveCount(0)
+  await expect(scene.locator("button.lobby-hotspot")).toHaveCount(4)
+  for (const name of ["Rak buku", "Kursi baca", "Meja tulis", "Peta bintang"]) {
+    await expect(
+      scene.getByRole("button", { name, exact: true })
+    ).toBeAttached()
+  }
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem("glosa:intro-seen-v1"))
+    )
+    .toBe("1")
+  await page.reload()
+  await hydrated(page)
+  await expect(page.getByRole("button", { name: "Lewati" })).toHaveCount(0)
 })
 
 test("at the start view every hotspot sits inside the scene", async ({
@@ -213,22 +239,22 @@ test.describe("on a phone held upright", () => {
     await expect(scene.locator("canvas")).toBeVisible({ timeout: 120_000 })
     const card = page.locator(".lobby-card")
     const sceneBox = (await scene.boundingBox())!
-    // The room fills the scene's height: Kilas balik's anchor is on screen.
-    const at = await centreOf(page, "Kilas balik")
+    // The room fills the scene's height: Peta bintang's anchor is on screen.
+    const at = await centreOf(page, "Peta bintang")
     expect(at.x).toBeGreaterThan(sceneBox.x)
     expect(at.x).toBeLessThan(sceneBox.x + sceneBox.width)
 
     await page.touchscreen.tap(at.x, at.y)
-    await expect(card).toContainText("Kilas balik")
+    await expect(card).toContainText("Peta bintang")
     await expect(page).toHaveURL(/\/lobby$/)
 
     await page.touchscreen.tap(sceneBox.x + 6, sceneBox.y + 6)
     await expect(card).toHaveCount(0)
 
     await page.touchscreen.tap(at.x, at.y)
-    await expect(card).toContainText("Kilas balik")
+    await expect(card).toContainText("Peta bintang")
     await page.touchscreen.tap(at.x, at.y)
-    await expect(page).toHaveURL(/\/habits\?tab=kilas-balik$/)
+    await expect(page).toHaveURL(/\/habits$/)
   })
 
   test("Pusatkan shows only after the camera has moved", async ({ page }) => {

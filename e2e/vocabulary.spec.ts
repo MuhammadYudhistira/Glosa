@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { storedPosition } from "./helpers/books"
 import { hydrated } from "./helpers/members"
+import { markIntroSeen } from "./helpers/lobby"
 import { startReading } from "./helpers/reading"
 import { savedWordsOf, tapWord } from "./helpers/words"
 
@@ -32,7 +33,7 @@ test("a tapped word is saved, listed in Kosakata, and opens its place again", as
   await page.keyboard.press("Escape")
   await expect(popup).toBeHidden()
 
-  // Kosakata: the tab bar on phones, the card catalogue in the lobby on desktop.
+  // Kosakata: the tab bar on phones, the writing desk in the lobby on desktop.
   if (isMobile) {
     await page.goto("/lobby")
     await hydrated(page)
@@ -42,11 +43,12 @@ test("a tapped word is saved, listed in Kosakata, and opens its place again", as
       .getByRole("link", { name: "Kosakata" })
       .click()
   } else {
+    await markIntroSeen(page)
     await page.goto("/lobby")
     await hydrated(page)
     await page
       .getByRole("region", { name: "Adegan ruang baca" })
-      .getByRole("button", { name: "Kosakata", exact: true })
+      .getByRole("button", { name: "Meja tulis", exact: true })
       .press("Enter")
   }
   await expect(page).toHaveURL(/\/vocabulary$/)

@@ -15,6 +15,7 @@ import {
   signInAndOnboard,
   userIdOf,
 } from "./helpers/members"
+import { markIntroSeen } from "./helpers/lobby"
 import { startReading, turnPages } from "./helpers/reading"
 
 test.use({ timezoneId: HABIT_ZONE })
@@ -36,7 +37,9 @@ test("reading a page reaches the server as today's time", async ({ page }) => {
     .toBeGreaterThanOrEqual(5)
 })
 
-test("the plant opens Kebiasaan baca with today's streak", async ({ page }) => {
+test("the star map opens Kebiasaan baca with today's streak", async ({
+  page,
+}) => {
   const member = await createConfirmedMember()
   await signInAndOnboard(page, member)
   const userId = await userIdOf(member.email)
@@ -44,10 +47,13 @@ test("the plant opens Kebiasaan baca with today's streak", async ({ page }) => {
   const today = todayInZone()
   await seedReadingTime(userId, bookId, today, 600)
 
+  await markIntroSeen(page)
   await page.goto("/lobby")
   await hydrated(page)
   const scene = page.getByRole("region", { name: "Adegan ruang baca" })
-  await scene.getByRole("button", { name: "Kebiasaan baca" }).press("Enter")
+  await scene
+    .getByRole("button", { name: "Peta bintang", exact: true })
+    .press("Enter")
   await expect(page).toHaveURL(/\/habits$/)
   await expect(
     page.getByRole("heading", { name: "Kebiasaan baca" })

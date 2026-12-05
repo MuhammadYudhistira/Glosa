@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test"
-import { SHERLOCK, markFinished, seedBook } from "./helpers/books"
+import { SHERLOCK, seedBook } from "./helpers/books"
 import { makeEpub } from "./helpers/epub"
 import {
   createConfirmedMember,
@@ -149,19 +149,4 @@ test("Nanti hides the prompt for this visit only", async ({ page }) => {
   // Opened again: nothing was saved, so it asks again.
   await openAtTheEnd(page, short)
   await expect(prompt).toBeVisible()
-})
-
-test("the display cabinet opens Sudah dibaca", async ({ page }) => {
-  const { short } = await memberWithBooks(page)
-  await markFinished(short)
-  await page.goto("/lobby")
-  await hydrated(page)
-  const scene = page.getByRole("region", { name: "Adegan ruang baca" })
-  await scene
-    .getByRole("button", { name: "Sudah dibaca", exact: true })
-    .press("Enter")
-  await expect(page).toHaveURL(/\/shelf\?koleksi=selesai$/)
-  await expect(
-    page.getByRole("button", { name: new RegExp(SHORT.title) })
-  ).toBeVisible()
 })

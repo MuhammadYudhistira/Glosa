@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test"
 import { annotationsOf, selectWords } from "./helpers/annotations"
 import { SHERLOCK } from "./helpers/books"
+import { markIntroSeen } from "./helpers/lobby"
 import { hydrated } from "./helpers/members"
 import { startReading } from "./helpers/reading"
 
 // These projects run without WebGL: the lobby shows its still image and
 // hotspots are pressed with the keyboard (as in lobby.spec.ts).
 
-test("a highlight reaches the corkboard, the highlights page, the book and a quote card", async ({
+test("a highlight reaches the writing desk's Sorotan tab, the book and a quote card", async ({
   page,
 }) => {
   test.setTimeout(180_000)
@@ -24,19 +25,18 @@ test("a highlight reaches the corkboard, the highlights page, the book and a quo
     })
     .toBe(1)
 
+  await markIntroSeen(page)
   await page.goto("/lobby")
   await hydrated(page)
   const scene = page.getByRole("region", { name: "Adegan ruang baca" })
   await scene
-    .getByRole("button", { name: "Sorotan", exact: true })
+    .getByRole("button", { name: "Meja tulis", exact: true })
     .press("Enter")
-  const board = page.getByRole("dialog", { name: "Sorotan" })
-  const quote = new RegExp(picked.text.split(/\s+/).join("\\s+"))
-  await expect(board.getByText(quote)).toBeVisible()
-
-  await board.getByRole("link", { name: "Lihat semua" }).click()
-  await expect(page).toHaveURL(/\/vocabulary\?tab=sorotan$/)
+  await expect(page).toHaveURL(/\/vocabulary$/)
   const popup = page.getByRole("main", { name: "Kosakata" })
+  await popup.getByRole("link", { name: "Sorotan" }).click()
+  await expect(page).toHaveURL(/\/vocabulary\?tab=sorotan$/)
+  const quote = new RegExp(picked.text.split(/\s+/).join("\\s+"))
   await expect(popup.getByText(quote)).toBeVisible()
   await expect(
     popup.getByRole("listitem").getByText(SHERLOCK.title)
