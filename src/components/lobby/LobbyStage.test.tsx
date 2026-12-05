@@ -1175,6 +1175,68 @@ describe("LobbyStage", () => {
       expect(router.state.location.pathname).toBe("/lobby")
     })
 
+    it("a tap on a place while a key is held ends the driving first, and a key then starts a fresh drive", async () => {
+      const order: string[] = []
+      handle.drive.mockImplementation((dir: unknown) => {
+        order.push(dir === null ? "stop" : "go")
+      })
+      handle.perform.mockImplementation(() => {
+        order.push("perform")
+        return new Promise<void>(() => undefined)
+      })
+      const { router } = await seeRoom({ fine: true })
+      await key("keyDown", "d")
+      order.length = 0
+      await act(async () =>
+        scene.props!.onActivate!("rak", { keyboard: false })
+      )
+      expect(order.slice(0, 2)).toEqual(["stop", "perform"])
+      expect(router.state.location.pathname).toBe("/lobby")
+      // The key is still down: the next press is a fresh drive.
+      order.length = 0
+      await key("keyDown", "d")
+      expect(order).toEqual(["go"])
+    })
+
+    it("a card chosen by tap stays when Anda stops by the same place; another place's card replaces it", async () => {
+      await seeRoom({ fine: true })
+      await act(async () => scene.props!.onFocusPlace!("rak"))
+      handle.andaAt.mockReturnValue([...spotOf("rak").stand])
+      await key("keyDown", "d")
+      await key("keyUp", "d")
+      expect(card()).toHaveTextContent("Rak buku")
+      // Not a proximity card: moving again does not close it.
+      await key("keyDown", "d")
+      expect(card()).toHaveTextContent("Rak buku")
+      handle.andaAt.mockReturnValue([...spotOf("katalog").stand])
+      await key("keyUp", "d")
+      expect(card()).not.toHaveTextContent("Rak buku")
+      expect(card()).not.toBeNull()
+    })
+
+    it("a popup opening while driving shows no proximity card, but saves the spot", async () => {
+      pointer.fine = true
+      stubWideScreen(true)
+      localStorage.setItem("glosa:intro-seen-v1", "1")
+      const view = renderWithRouter(<RoutedStage />, "/lobby")
+      await vi.waitFor(() => expect(scene.props).not.toBeNull())
+      await act(async () => scene.props!.onQualityChange!("tinggi"))
+      await act(async () => scene.props!.onLiveChange!(true))
+      handle.andaAt.mockReturnValue([...spotOf("rak").stand])
+      await key("keyDown", "d")
+      await act(async () => {
+        await view.router.navigate({ to: "/shelf" })
+      })
+      expect(card()).toBeNull()
+      expect(JSON.parse(sessionStorage.getItem("glosa:lobby-anda")!)).toEqual(
+        spotOf("rak").stand
+      )
+      await act(async () => {
+        await view.router.navigate({ to: "/lobby" })
+      })
+      expect(card()).toBeNull()
+    })
+
     it("tells a mouse user about W A S D once the place hint has been seen", async () => {
       localStorage.setItem("glosa:place-hint-seen", "1")
       await seeRoom({ fine: true })

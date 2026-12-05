@@ -424,6 +424,54 @@ describe("motion: driven by the keys or the stick (spec 3H tambahan §3.4, §3.5
     expect(built.anda.head.rotation.y).toBe(0)
   })
 
+  it("a tap on a place while driven ends the driving: only the route moves Anda", () => {
+    const { built, motion, root } = driven()
+    motion.drive([1, 0], 1)
+    motion.walkTo(NEAR, false)
+    expect(motion.driving()).toBe(false)
+    const from = root.position.x
+    motion.update(0, 0.1)
+    // Westward along the route, not eastward under the held keys too.
+    expect(root.position.x).toBeLessThan(from)
+    expect(built.anda.legs[0].hip.rotation.x).toBe(0)
+    motion.drive([1, 0], 1)
+    void motion.perform("ambil-buku", NEAR)
+    expect(motion.driving()).toBe(false)
+  })
+
+  it("perform while driven ends the driving", () => {
+    const { motion, root } = driven()
+    motion.drive([1, 0], 1)
+    void motion.perform("ambil-buku", [NEAR[0], NEAR[1] - 2])
+    expect(motion.driving()).toBe(false)
+    const x = root.position.x
+    motion.update(0, 0.1)
+    expect(root.position.x).toBeLessThanOrEqual(x + 1e-9)
+  })
+
+  it("letting go during the stand-up finishes standing", () => {
+    const built = buildPeople(createKit(new THREE.Scene()), ANDA_START)
+    const motion = createMotion(built)
+    const seat: Point2 = [NEAR[0], NEAR[1] - 0.8]
+    void motion.perform("duduk-baca", [NEAR[0], 9], seat)
+    motion.walkTo(NEAR, true)
+    motion.skip()
+    motion.drive([1, 0], 1)
+    motion.update(0, 0.1)
+    motion.drive(null, 0)
+    const { anda } = built
+    const standing = buildPeople(createKit(new THREE.Scene()), ANDA_START).anda
+    expect(anda.body.position.y).toBe(0)
+    expect(anda.chest.rotation.x).toBeCloseTo(standing.chest.rotation.x)
+    expect(anda.torso.rotation.x).toBeCloseTo(standing.torso.rotation.x)
+    for (const i of [0, 1]) {
+      expect(anda.arms[i].rotation.x).toBeCloseTo(standing.arms[i].rotation.x)
+      expect(anda.elbows[i].rotation.x).toBeCloseTo(
+        standing.elbows[i].rotation.x
+      )
+    }
+  })
+
   it("walkTo the spot already stood on and standing changes nothing", () => {
     const built = buildPeople(createKit(new THREE.Scene()), ANDA_START)
     const motion = createMotion(built)

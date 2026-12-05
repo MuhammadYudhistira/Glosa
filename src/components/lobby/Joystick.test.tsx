@@ -66,6 +66,17 @@ describe("Joystick", () => {
     }
   )
 
+  it("only the pointer holding the stick lets it go", () => {
+    const { stick, onChange } = setup()
+    fireEvent.pointerDown(stick, { pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(stick, { pointerId: 1, clientX: 144, clientY: 100 })
+    onChange.mockClear()
+    fireEvent.pointerUp(stick, { pointerId: 2 })
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.pointerUp(stick, { pointerId: 1 })
+    expect(onChange).toHaveBeenLastCalledWith(null, 0)
+  })
+
   it("does not let the press through to the scene", () => {
     const { stick, parent } = setup()
     fireEvent.pointerDown(stick, { pointerId: 1, clientX: 100, clientY: 100 })

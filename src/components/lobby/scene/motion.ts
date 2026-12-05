@@ -332,13 +332,19 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
     applyPose(figure, STAND)
   }
 
+  /** Ends the driving; letting go while still rising from a pose, stands up at once. */
+  function stopDriving() {
+    if (driven === null) return
+    driven = null
+    if (standUp > 0) rest()
+    standUp = 0
+    standFrom = null
+    gait(figure, null)
+  }
+
   function drive(dir: Point2 | null, amount: number) {
     if (dir === null || !(amount > 0)) {
-      if (driven === null) return
-      driven = null
-      standUp = 0
-      standFrom = null
-      gait(figure, null)
+      stopDriving()
       return
     }
     const starting = driven === null
@@ -365,6 +371,8 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
   }
 
   function walkTo([x, z]: Point2, instant: boolean) {
+    // A tap on a place ends the driving: only the route moves Anda now.
+    stopDriving()
     // Already standing there: the page's walk to where driving stopped.
     if (
       route.length === 0 &&
@@ -454,6 +462,7 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
     sitAt: Point2 | null = null,
     forPlace: HotspotId | null = null
   ): Promise<void> {
+    stopDriving()
     settle()
     rest()
     activity = next

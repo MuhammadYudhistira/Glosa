@@ -58,8 +58,9 @@ export function Joystick({
     event.currentTarget.setPointerCapture(event.pointerId)
     move(event)
   }
-  function up() {
-    if (active.current === null) return
+  function up(event: PointerEvent<HTMLElement>) {
+    // Only the finger that holds the stick lets it go.
+    if (active.current === null || event.pointerId !== active.current) return
     active.current = null
     setKnob([0, 0])
     onChange(null, 0)

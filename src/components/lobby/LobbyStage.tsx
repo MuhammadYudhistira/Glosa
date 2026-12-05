@@ -314,14 +314,24 @@ export function LobbyStage({
     },
     onStop: (at) => {
       moveAnda(at)
+      // Stopped because a page covers the room: no card to come back after it.
+      if (!driveEnabled) return
       const id = nearestPlace(at)
-      if (id) {
-        setChosen(id)
-        near.current = true
+      if (!id) return
+      // A card chosen by tap or focus is not a proximity card: stopping by the
+      // same place leaves it as it is; another place's card replaces it.
+      if (
+        chosenNow.current !== null &&
+        !near.current &&
+        id === chosenNow.current
+      ) {
+        return
       }
+      setChosen(id)
+      near.current = true
     },
   })
-  useDriveKeys({
+  const forgetKeys = useDriveKeys({
     enabled: driveEnabled && fine,
     onChange: (screen) => drive(screen, screen ? 1 : 0),
   })
@@ -421,6 +431,10 @@ export function LobbyStage({
 
   /** Anda walks over and does the activity, then the page opens (spec 3F §4A.1; replaces 1D §5.1). */
   async function activate(id: HotspotId, how: { keyboard: boolean }) {
+    // A tap on a place ends the driving: the walk there takes over, and the next
+    // key press or drag drives afresh (which then aborts this walk).
+    forgetKeys()
+    drive(null, 0)
     // A second tap while Anda is on the way: skip to the page (spec 3F §4A.1).
     if (running.current) {
       // Another hotspot: its page opens instead of the first one's.

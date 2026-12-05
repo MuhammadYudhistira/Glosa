@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import type { Point2 } from "./scene/layout"
 
 const KEY_DIR: Partial<Record<string, Point2>> = {
@@ -44,7 +44,7 @@ export function useDriveKeys({
 }: {
   enabled: boolean
   onChange: (screen: Point2 | null) => void
-}): void {
+}): () => void {
   const held = useRef(new Set<string>())
   const last = useRef<Point2 | null>(null)
   const callback = useRef(onChange)
@@ -87,4 +87,10 @@ export function useDriveKeys({
       window.removeEventListener("blur", release)
     }
   }, [enabled])
+  // Forgets the held keys without telling: the driving was ended from outside,
+  // so the next key press (or repeat) starts afresh.
+  return useCallback(() => {
+    held.current.clear()
+    last.current = null
+  }, [])
 }
