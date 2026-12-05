@@ -30,11 +30,6 @@ const at = (id: string): Point2 => {
   return piece.at
 }
 
-/**
- * The activities done sitting: where Anda sits, in the chair (spec 3F
- * §4A.1). Anda slides there from the stand point as the pose sits down,
- * and back to the stand point before walking on.
- */
 const turnOf = (id: string): number =>
   FURNITURE.find((f) => f.id === id)?.turn ?? 0
 /** The armchair's front, as a direction on the floor. */
@@ -42,6 +37,11 @@ const ARMCHAIR_AHEAD: Point2 = [
   Math.sin(turnOf("armchair")),
   Math.cos(turnOf("armchair")),
 ]
+/**
+ * The activities done sitting: where Anda sits, in the chair (spec 3F
+ * §4A.1). Anda slides there from the stand point as the pose sits down,
+ * and back to the stand point before walking on.
+ */
 const SEATS: Partial<Record<HotspotId, Point2>> = {
   // A little ahead of the armchair's middle, in line with it.
   "meja-baca": [

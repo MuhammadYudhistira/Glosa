@@ -774,6 +774,29 @@ describe("LobbyScene", () => {
         expect(stage.playIntro).not.toHaveBeenCalled()
       })
 
+      it("resolves a held intro whose stage intro fails, leaving no rejection unhandled", async () => {
+        vi.useFakeTimers()
+        const unhandled = vi.fn()
+        process.on("unhandledRejection", unhandled)
+        try {
+          const { stage, ref } = await goLive()
+          stage.playIntro.mockImplementation(() =>
+            Promise.reject(new Error("lost"))
+          )
+          let done = false
+          void ref.current?.playIntro().then(() => (done = true))
+          act(() => vi.advanceTimersByTime(600))
+          await act(async () => {})
+          expect(stage.playIntro).toHaveBeenCalledTimes(1)
+          expect(done).toBe(true)
+          vi.useRealTimers()
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          expect(unhandled).not.toHaveBeenCalled()
+        } finally {
+          process.off("unhandledRejection", unhandled)
+        }
+      })
+
       it("resolves a held intro on unmount", async () => {
         vi.useFakeTimers()
         const { stage, ref, unmount } = await goLive()

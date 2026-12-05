@@ -86,8 +86,8 @@ describe("the star map (spec 3H §3.5)", () => {
     map.update(0, 0.5)
     const ghosts = anchor.children.filter((o) => o.userData.ghost)
     expect(ghosts).toHaveLength(2)
-    const y0 = star(anchor, 2) // not lit: still hidden
-    expect(y0.visible).toBe(false)
+    // The ghosts stand in for the old month: the new map has no star 2 lit.
+    expect(star(anchor, 2).visible).toBe(false)
     expect(ghosts[0].position.y).toBeGreaterThan(0.1)
     expect((ghosts[0] as THREE.Sprite).material.opacity).toBeLessThan(1)
     map.update(0.5, 0.6)
@@ -104,6 +104,18 @@ describe("the star map (spec 3H §3.5)", () => {
     )
     expect(map.update(0.3, 0.4)).toBe(false)
     expect(star(anchor, 4).scale.x).toBe(base)
+  })
+  it("frees each old month's star once, and keeps none of them after", () => {
+    const { map, anchor } = setup()
+    map.set([], null)
+    map.play("month", [2, 5])
+    const ghosts = anchor.children.filter(
+      (o) => o.userData.ghost
+    ) as Array<THREE.Sprite>
+    const frees = ghosts.map((ghost) => vi.spyOn(ghost.material, "dispose"))
+    map.rest()
+    map.dispose()
+    for (const free of frees) expect(free).toHaveBeenCalledTimes(1)
   })
   it("rests with the moment over", () => {
     const { map, anchor } = setup()

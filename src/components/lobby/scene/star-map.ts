@@ -205,7 +205,8 @@ export function buildStarMap(
       moment = { kind, t: 0, ghosts: [] }
       if (kind === "month") {
         moment.ghosts = fromDates.map((n) => {
-          const ghost = new THREE.Sprite(own(paint()))
+          // Not owned: removeGhosts frees it when the moment ends.
+          const ghost = new THREE.Sprite(paint())
           ghost.userData.ghost = n
           ghost.scale.setScalar(STAR_SIZE)
           ghost.raycast = () => {}

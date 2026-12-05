@@ -258,6 +258,17 @@ describe("LobbyStage", () => {
       await new Promise((r) => setTimeout(r, 0))
       expect(handle.playIntro).not.toHaveBeenCalled()
       expect(screen.queryByRole("button", { name: "Lewati" })).toBeNull()
+
+      // Live, but no quality reported yet.
+      cleanup()
+      scene.props = null
+      stubMotion(false)
+      renderStage(false)
+      await vi.waitFor(() => expect(scene.props).not.toBeNull())
+      await act(async () => scene.props!.onLiveChange!(true))
+      await new Promise((r) => setTimeout(r, 0))
+      expect(handle.playIntro).not.toHaveBeenCalled()
+      expect(screen.queryByRole("button", { name: "Lewati" })).toBeNull()
     })
 
     it("does not play with reduced motion", async () => {

@@ -247,7 +247,12 @@ export function LobbyScene({
     const intro = waitingIntro.current
     waitingIntro.current = null
     if (intro) {
-      if (live) void intro.run().finally(intro.settle)
+      // A failed intro only ends it: the places come back either way.
+      if (live)
+        void intro
+          .run()
+          .catch(() => undefined)
+          .finally(intro.settle)
       else intro.settle()
     }
   }, [fading, live])

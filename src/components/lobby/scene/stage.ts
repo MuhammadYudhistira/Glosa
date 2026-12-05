@@ -768,10 +768,12 @@ function buildStage(
   if (options.debugIntro !== undefined && mode !== "test") {
     void startIntro(options.debugIntro, true)
   }
-  if (options.debugAnda === "idle") {
+  // Only in the still mode, as its doc says: a live loop would move it on.
+  const debugAnda = mode === "still" ? options.debugAnda : undefined
+  if (debugAnda === "idle") {
     // At the top of a breath (the chest at rest is where it stands now).
     idle(people.anda, people.anda.chest.position.y, BREATH_SECONDS / 2, true)
-  } else if (options.debugAnda === "walk") {
+  } else if (debugAnda === "walk") {
     // Mid-stride, the legs apart, seen from the side (toward screen right).
     gait(people.anda, Math.PI / 2)
     people.anda.root.rotation.y = (3 * Math.PI) / 4
