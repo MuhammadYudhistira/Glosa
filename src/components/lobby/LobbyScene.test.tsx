@@ -73,7 +73,7 @@ function renderScene(environment: Environment, extra: SceneProps = {}) {
       {...more}
     />
   )
-  const { rerender } = render(ui({}))
+  const { rerender, unmount } = render(ui({}))
   const scene = screen.getByRole("region", { name: "Adegan ruang baca" })
   return {
     scene,
@@ -81,6 +81,7 @@ function renderScene(environment: Environment, extra: SceneProps = {}) {
     onTap,
     onLiveChange,
     ref,
+    unmount,
     update: (more: SceneProps) => rerender(ui(more)),
   }
 }
@@ -713,6 +714,60 @@ describe("LobbyScene", () => {
         update({ allow3d: false })
         act(() => vi.advanceTimersByTime(600))
         expect(stage.playMoments).not.toHaveBeenCalled()
+      })
+
+      it("holds the intro until the room has faded in, and resolves after the stage's own", async () => {
+        vi.useFakeTimers()
+        const { stage, ref } = await goLive()
+        let finish = () => {}
+        stage.playIntro.mockImplementation(
+          () => new Promise<void>((resolve) => (finish = resolve))
+        )
+        let done = false
+        void ref.current?.playIntro().then(() => (done = true))
+        expect(stage.playIntro).not.toHaveBeenCalled()
+        act(() => vi.advanceTimersByTime(600))
+        expect(stage.playIntro).toHaveBeenCalledTimes(1)
+        await act(async () => {})
+        expect(done).toBe(false)
+        finish()
+        await act(async () => {})
+        expect(done).toBe(true)
+      })
+
+      it("cancels a held intro on skipIntro and resolves it", async () => {
+        vi.useFakeTimers()
+        const { stage, ref } = await goLive()
+        let done = false
+        void ref.current?.playIntro().then(() => (done = true))
+        ref.current?.skipIntro()
+        await act(async () => {})
+        expect(done).toBe(true)
+        act(() => vi.advanceTimersByTime(600))
+        expect(stage.playIntro).not.toHaveBeenCalled()
+      })
+
+      it("resolves a held intro when the scene goes before the fade is done", async () => {
+        vi.useFakeTimers()
+        const { stage, ref, update } = await goLive()
+        let done = false
+        void ref.current?.playIntro().then(() => (done = true))
+        update({ allow3d: false })
+        act(() => vi.advanceTimersByTime(600))
+        await act(async () => {})
+        expect(done).toBe(true)
+        expect(stage.playIntro).not.toHaveBeenCalled()
+      })
+
+      it("resolves a held intro on unmount", async () => {
+        vi.useFakeTimers()
+        const { stage, ref, unmount } = await goLive()
+        let done = false
+        void ref.current?.playIntro().then(() => (done = true))
+        unmount()
+        await act(async () => {})
+        expect(done).toBe(true)
+        expect(stage.playIntro).not.toHaveBeenCalled()
       })
 
       it("shows the still image and its hotspots until the scene is ready, without dots", async () => {

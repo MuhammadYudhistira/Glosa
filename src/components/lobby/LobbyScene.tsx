@@ -216,6 +216,20 @@ export function LobbyScene({
     from: RoomSnapshot
     changes: ReadonlyArray<RoomChange>
   } | null>(null)
+  /**
+   * The intro asked for while the room fades in: the still image is still on
+   * screen, so it starts once the room is in full view (spec 3H §4.1). `settle`
+   * ends the promise handed to the stage's caller.
+   */
+  const waitingIntro = useRef<{
+    run: () => Promise<void>
+    settle: () => void
+  } | null>(null)
+  const dropWaitingIntro = () => {
+    const waiting = waitingIntro.current
+    waitingIntro.current = null
+    waiting?.settle()
+  }
   useEffect(() => {
     if (fading) return
     const waiting = waitingMoments.current
@@ -223,7 +237,22 @@ export function LobbyScene({
     if (waiting && live) {
       stageRef.current?.playMoments(waiting.from, waiting.changes)
     }
+    const intro = waitingIntro.current
+    waitingIntro.current = null
+    if (intro) {
+      if (live) void intro.run().finally(intro.settle)
+      else intro.settle()
+    }
   }, [fading, live])
+  // A scene that goes ends the intro it was holding.
+  useEffect(
+    () => () => {
+      const waiting = waitingIntro.current
+      waitingIntro.current = null
+      waiting?.settle()
+    },
+    []
+  )
 
   useImperativeHandle(ref, () => ({
     showSpot: (id) =>
@@ -237,9 +266,21 @@ export function LobbyScene({
       if (fading) waitingMoments.current = { from, changes }
       else stageRef.current?.playMoments(from, changes)
     },
-    playIntro: () =>
-      (live ? stageRef.current?.playIntro() : undefined) ?? Promise.resolve(),
-    skipIntro: () => stageRef.current?.skipIntro(),
+    playIntro: () => {
+      if (!live) return Promise.resolve()
+      if (!fading) return stageRef.current?.playIntro() ?? Promise.resolve()
+      dropWaitingIntro()
+      return new Promise<void>((settle) => {
+        waitingIntro.current = {
+          run: () => stageRef.current?.playIntro() ?? Promise.resolve(),
+          settle,
+        }
+      })
+    },
+    skipIntro: () => {
+      if (waitingIntro.current) dropWaitingIntro()
+      else stageRef.current?.skipIntro()
+    },
   }))
 
   useEffect(() => {

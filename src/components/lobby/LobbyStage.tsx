@@ -1,6 +1,7 @@
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router"
 import {
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -146,6 +147,7 @@ export function LobbyStage({
   }, [habit.days, habit.today])
   const [anda, moveAnda] = useAndaSpot()
   const sceneRef = useRef<LobbySceneHandle>(null)
+  const skipIntro = useCallback(() => sceneRef.current?.skipIntro(), [])
 
   const searchRef = useRef<HTMLInputElement>(null)
   // What had the focus when a book was picked; "Tutup detail" returns there.
@@ -553,9 +555,7 @@ export function LobbyStage({
             onChanged={refresh}
             onDeleted={onDeleted}
           />
-          {introPlaying && (
-            <IntroSkip onSkip={() => sceneRef.current?.skipIntro()} />
-          )}
+          {introPlaying && <IntroSkip onSkip={skipIntro} />}
           {hint.shown && !cardId && <PlaceHint fine={fine} onDone={hint.end} />}
           {cardId && (
             <PlaceCard
