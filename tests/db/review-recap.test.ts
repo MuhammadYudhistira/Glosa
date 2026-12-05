@@ -196,7 +196,15 @@ describe("finish card, review and recap", () => {
           await admin.from("word_lookups").insert([
             { user_id: ids.ani, book_id: books.done, word: "alpha", taps: 2 },
             { user_id: ids.ani, book_id: books.done, word: "beta", taps: 1 },
-            { user_id: ids.ani, book_id: books.open, word: "gamma", taps: 1 },
+            // A fixed date: the default now() would land inside the recap
+            // periods below once the calendar reaches them.
+            {
+              user_id: ids.ani,
+              book_id: books.open,
+              word: "gamma",
+              taps: 1,
+              first_at: "2026-09-01T00:00:00Z",
+            },
           ])
         ).error
       )
