@@ -118,6 +118,8 @@ Keputusan 3F no. 9 dan 10 diganti dengan aturan berikut.
 
 ### 3.8 Karakter Anda
 
+> **Diubah 2026-12-05:** tokoh dewasa dan kontrol tokoh (WASD, joystick) ada di `2026-12-05-tahap-3h-tokoh-dewasa-dan-kontrol-design.md`. Bagian ini tetap berlaku kecuali yang diubah di sana.
+
 - Anda berjalan **hanya di lantai bawah**, dibatasi perabot. Anda tidak naik tangga.
 - Kegiatan (3F §4A.1, total paling lama ±1,5 detik):
 
