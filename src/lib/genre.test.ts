@@ -86,7 +86,7 @@ describe("genre labels", () => {
   })
 
   it("only displays the new books' name: the stored value stays null and the URL value troli", () => {
-    // The parcel box in the room and the shelf share one name (owner, 2026-11-13).
+    // One name for the new books everywhere (owner, 2026-11-13).
     expect(TROLLEY_LABEL).toBe("Kotak buku baru")
     expect(isGenre(TROLLEY_LABEL)).toBe(false)
     expect(

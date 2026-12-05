@@ -57,17 +57,15 @@ const FILES = [
   "assets/landing-glosses-1.js",
   "assets/reader-1.js",
   "assets/reader-only-1.js",
-  "assets/sofa-1.glb",
 ]
 
 describe("pickLazy", () => {
-  it("puts the 3D chunks, the landing's glosses, their own imports and the models in LAZY", () => {
+  it("puts the 3D chunks, the landing's glosses and their own imports in LAZY", () => {
     expect(pickLazy(manifest(), FILES).sort()).toEqual(
       [
         "assets/Room3D-1.js",
         "assets/landing-glosses-1.js",
         "assets/room-1.css",
-        "assets/sofa-1.glb",
         "assets/stage-1.js",
         "assets/stage-only-1.js",
         "assets/three-1.js",

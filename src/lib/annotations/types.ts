@@ -32,7 +32,7 @@ export type Annotation = {
   deletedAt: string | null
 }
 
-/** A highlight as the corkboard and the highlights page show it. */
+/** A highlight as the highlights lists show it. */
 export type Highlight = {
   id: string
   bookId: string

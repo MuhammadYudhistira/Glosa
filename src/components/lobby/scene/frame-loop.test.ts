@@ -81,7 +81,7 @@ describe("what keeps the frames coming (spec 3F §3.6)", () => {
   )
 })
 
-describe("ambientOnly (spec 3H �5.4)", () => {
+describe("ambientOnly (spec 3H §5.4)", () => {
   it("is true when only the ambient motion runs", () => {
     expect(ambientOnly({ ...IDLE, ambient: true })).toBe(true)
   })

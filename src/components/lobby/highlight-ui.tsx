@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button"
 import type { HighlightsState } from "@/lib/annotations/highlights-client"
 import type { HighlightColor } from "@/lib/annotations/types"
 
-/** The coloured left edge of a highlight, shared by the corkboard and the highlights page. */
+/** The coloured left edge of a highlight, shared by the highlights lists. */
 export const HIGHLIGHT_EDGE: Record<HighlightColor, string> = {
   yellow: "border-l-[#e8c547]",
   green: "border-l-[#6fae8d]",

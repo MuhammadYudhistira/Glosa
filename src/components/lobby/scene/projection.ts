@@ -171,7 +171,7 @@ export function startView(viewport: Viewport): View {
 }
 
 /**
- * Where the camera is while the building is seen from outside (spec 3H ง4.1):
+ * Where the camera is while the building is seen from outside (spec 3H ยง4.1):
  * the angle is the same, only the zoom and the target differ. The zoom is
  * below MIN_ZOOM: the whole building and its island fit; the target is the
  * middle of both, a little below the room's.

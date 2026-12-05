@@ -28,7 +28,7 @@ export type Activity = {
   acting: boolean
   /** The room plays what changed since the last visit (spec 3F §4A.2). */
   moment: boolean
-  /** The ambient motion runs (clouds, fireflies, smoke...): nothing else need change (spec 3H �5.4). */
+  /** The ambient motion runs (clouds, fireflies, smoke...): nothing else need change (spec 3H §5.4). */
   ambient: boolean
 }
 

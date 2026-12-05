@@ -1688,11 +1688,6 @@
     position: absolute;
     pointer-events: auto;
   }
-  .lobby-at-map {
-    top: calc(var(--lobby-bar-h) + 0.75rem);
-    right: 0.75rem;
-    width: 16rem;
-  }
   /* Below the floating menu, at most. */
   .lobby-at-detail {
     left: 0.75rem;
@@ -1709,11 +1704,6 @@
     bottom: 0.75rem;
     width: fit-content;
     margin-left: auto;
-  }
-  .lobby-at-admin {
-    right: 0.75rem;
-    bottom: 0.75rem;
-    width: var(--admin-card-w);
   }
   /* The empty shelf's greeting, beside the desk card: its tail points at it. */
   .lobby-welcome {
@@ -1809,12 +1799,6 @@
     .update-notice {
       bottom: 1.25rem;
     }
-  }
-  .lobby-add {
-    position: absolute;
-    top: 0.75rem;
-    right: 0.75rem;
-    z-index: 10;
   }
   /* Rak Saya and Pengaturan (spec 1F §4, §5): a page on phones, a glass panel
      over the lobby on desktop. */

@@ -45,7 +45,7 @@ export async function addReadingTime(
   })
 }
 
-/** A goal saved today applies to today's rows on this device too (spec 3B �3.2). */
+/** A goal saved today applies to today's rows on this device too (spec 3B §3.2). */
 export async function setTodayGoal(
   day: string,
   goalMinutes: DailyGoal | null

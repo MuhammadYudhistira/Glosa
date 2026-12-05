@@ -4,7 +4,7 @@
 
 const VERSION = "__GLOSA_VERSION__"
 const PRECACHE = __GLOSA_PRECACHE__
-// The 3D room (three.js, its chunks, the models): not downloaded with the
+// The 3D room (three.js, and its chunks): not downloaded with the
 // worker, cached the first time the page asks for it.
 const LAZY = __GLOSA_LAZY__
 

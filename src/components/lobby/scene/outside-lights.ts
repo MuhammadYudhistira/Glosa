@@ -17,6 +17,50 @@ export type OutsideLights = {
   dispose: () => void
 }
 
+/** Which point lights shine (spec 3H §5.3: four at most at the high tier, two at the low). */
+export type PointLightPlan = {
+  /** The fire's and the chandelier's: always on, the two the low tier keeps. */
+  fire: boolean
+  chandelier: boolean
+  desk: boolean
+  window: boolean
+  /** The two lights the lit windows throw on the lawn, while the exterior shows. */
+  spills: boolean
+}
+
+/**
+ * The single decision of which point lights shine. "diam" is lit like
+ * "rendah": it is the still frame a stage keeps after stepping down.
+ */
+export function pointLightPlan(
+  quality: Quality,
+  introPlaying: boolean
+): PointLightPlan {
+  const high = quality === "tinggi"
+  return {
+    fire: true,
+    chandelier: true,
+    desk: high && !introPlaying,
+    window: high && !introPlaying,
+    spills: high && introPlaying,
+  }
+}
+
+/** How many point lights shine; the budget the tests keep. */
+export function activePointLights(
+  quality: Quality,
+  introPlaying: boolean
+): number {
+  const plan = pointLightPlan(quality, introPlaying)
+  return (
+    Number(plan.fire) +
+    Number(plan.chandelier) +
+    Number(plan.desk) +
+    Number(plan.window) +
+    (plan.spills ? SPILLS.length : 0)
+  )
+}
+
 /** The mockup's numbers plus 4 on x and z. */
 const SPILLS: ReadonlyArray<readonly [number, number, number]> = [
   [3.4, 2.4, 10.75],
@@ -58,13 +102,13 @@ export function buildOutsideLights(
     const shown = opacity > 0.001
     moon.visible = tier === "tinggi"
     moon.intensity = moonLevel * (0.3 + 0.7 * opacity)
+    const plan = pointLightPlan(tier, shown)
     for (const spill of spills) {
-      spill.visible = tier === "tinggi" && shown
+      spill.visible = plan.spills
       spill.intensity = 14 * glow * opacity
     }
-    desk.visible = tier !== "rendah" && !shown
-    windows.setTier(tier)
-    windows.hold(shown)
+    desk.visible = plan.desk
+    windows.setLit(plan.window)
   }
   apply()
 

@@ -38,25 +38,12 @@ describe("the window lights (spec 3H §3.2)", () => {
   it("has exactly one point light, so the room stays within four", () => {
     expect(build().lights).toHaveLength(1)
   })
-  it("hides the point lights at the low tier and shows them at the high", () => {
+  it("shines and goes out as it is told", () => {
     const { windows, lights } = build()
-    windows.setTier("rendah")
+    windows.setLit(false)
     for (const light of lights) expect(light.visible).toBe(false)
-    windows.setTier("tinggi")
+    windows.setLit(true)
     for (const light of lights) expect(light.visible).toBe(true)
-  })
-  it("holds the point light back during the intro and gives it back after", () => {
-    const { windows, lights } = build()
-    windows.setTier("tinggi")
-    windows.hold(true)
-    for (const light of lights) expect(light.visible).toBe(false)
-    windows.hold(false)
-    for (const light of lights) expect(light.visible).toBe(true)
-    // Held at the low tier it stays out, however the hold goes.
-    windows.setTier("rendah")
-    windows.hold(true)
-    windows.hold(false)
-    for (const light of lights) expect(light.visible).toBe(false)
   })
   it("drives the lights from the look", () => {
     const { windows, lights } = build()
@@ -84,11 +71,11 @@ describe("the window lights (spec 3H §3.2)", () => {
       })
       return n
     }
-    windows.setTier("tinggi")
+    windows.setLit(true)
     expect(visible()).toBeLessThanOrEqual(4)
-    // What stage.ts does at "rendah": the desk's light and the window's go out.
+    // At "rendah" the desk's light and the window's go out.
     room.desk.light.visible = false
-    windows.setTier("rendah")
+    windows.setLit(false)
     expect(visible()).toBeLessThanOrEqual(2)
   })
   it("frees what it made", () => {

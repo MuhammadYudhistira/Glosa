@@ -1,6 +1,6 @@
 // Picks the build files the service worker leaves out of its precache: the 3D
-// room (three.js, the stage chunk, the landing's Room3D chunk and the .glb
-// models) and the landing demo's glosses (a ~225 KB JSON only the landing
+// room (three.js, the stage chunk and the landing's Room3D chunk) and the
+// landing demo's glosses (a ~225 KB JSON only the landing
 // reads). They are cached the first time they are used instead, so a visitor
 // who never opens the room never downloads it. Pure, so it can be tested.
 
@@ -59,6 +59,5 @@ export function pickLazy(manifest, files) {
     if (chunk.file) lazy.add(chunk.file)
     for (const css of chunk.css ?? []) if (!keptCss.has(css)) lazy.add(css)
   }
-  for (const file of files) if (file.endsWith(".glb")) lazy.add(file)
   return files.filter((file) => lazy.has(file))
 }

@@ -5,7 +5,7 @@ import { RIGS } from "./daylight"
 import { buildExterior } from "./exterior"
 import { createKit } from "./kit"
 import { buildWindowLights } from "./lights"
-import { buildOutsideLights } from "./outside-lights"
+import { activePointLights, buildOutsideLights } from "./outside-lights"
 import type { Quality } from "./quality"
 import { buildRoom } from "./room"
 import { buildTextures } from "./textures"
@@ -116,5 +116,27 @@ describe("the lights outside, and the budget of point lights (spec 3H §5.3)", (
     const before = scene.children.length
     expect(() => lights.dispose()).not.toThrow()
     expect(scene.children.length).toBeLessThan(before)
+  })
+})
+
+describe("activePointLights (spec 3H §5.3)", () => {
+  it("keeps to the point-light budget", () => {
+    expect(activePointLights("tinggi", false)).toBeLessThanOrEqual(4)
+    expect(activePointLights("tinggi", true)).toBeLessThanOrEqual(4)
+    expect(activePointLights("rendah", false)).toBeLessThanOrEqual(2)
+    expect(activePointLights("rendah", true)).toBeLessThanOrEqual(2)
+    // The still frame the stage keeps at "diam" is lit like the low tier.
+    expect(activePointLights("diam", false)).toBeLessThanOrEqual(2)
+    expect(activePointLights("diam", true)).toBeLessThanOrEqual(2)
+  })
+  it("is what the scene lights, at every tier, in the intro and out of it", () => {
+    const { lit, showShell, tier } = build()
+    for (const quality of ["tinggi", "rendah", "diam"] as const) {
+      tier(quality)
+      showShell(0)
+      expect(lit()).toBe(activePointLights(quality, false))
+      showShell(1)
+      expect(lit()).toBe(activePointLights(quality, true))
+    }
   })
 })

@@ -315,7 +315,7 @@ describe("resizeView", () => {
   })
 })
 
-describe("introView (spec 3H �4.1)", () => {
+describe("introView (spec 3H §4.1)", () => {
   it("ends at the room's first view and starts at the outside view", () => {
     for (const viewport of [DESKTOP, PHONE]) {
       expect(introView(1, viewport)).toEqual(startView(viewport))
