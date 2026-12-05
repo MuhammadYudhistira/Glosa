@@ -5,7 +5,8 @@
 //                                 `phone` in the query takes it at 390 × 844;
 //                                 `mode=normal` in it draws the moving room
 //   node scripts/lobby-harness.mjs moods [dir]   day, dusk and night, desktop and phone (PNG)
-//   node scripts/lobby-harness.mjs acts [dir]    Anda in each hotspot's activity pose (PNG)
+//   node scripts/lobby-harness.mjs acts [dir]    Anda in each hotspot's activity pose,
+//                                 standing idle and mid-stride; day and night (PNG)
 //   node scripts/lobby-harness.mjs still         src/assets/lobby/still/lobby-still*.{avif,webp}
 import { mkdirSync } from "node:fs"
 import { dirname, resolve } from "node:path"
@@ -82,13 +83,25 @@ async function moods(dir) {
 
 async function acts(dir) {
   mkdirSync(dir, { recursive: true })
-  for (const id of ["rak", "meja-baca", "katalog", "peta-bintang"]) {
-    const png = await render(
-      { width: 1440, height: 900 },
-      `mode=still&mood=dusk&act=${id}&focus=${id}`
-    )
-    await sharp(png).toFile(`${dir}/${id}.png`)
-    console.log(`wrote ${dir}/${id}.png`)
+  // Close on where Anda stands at the start, at waist height.
+  const start = "focus=4.6,0.9,6.2"
+  const shots = {
+    rak: "act=rak&focus=rak",
+    "meja-baca": "act=meja-baca&focus=meja-baca",
+    katalog: "act=katalog&focus=katalog",
+    "peta-bintang": "act=peta-bintang&focus=peta-bintang",
+    idle: `anda=idle&${start}`,
+    walk: `anda=walk&${start}`,
+  }
+  for (const mood of ["day", "night"]) {
+    for (const [name, query] of Object.entries(shots)) {
+      const png = await render(
+        { width: 1440, height: 900 },
+        `mode=still&mood=${mood}&${query}`
+      )
+      await sharp(png).toFile(`${dir}/${name}-${mood}.png`)
+      console.log(`wrote ${dir}/${name}-${mood}.png`)
+    }
   }
 }
 

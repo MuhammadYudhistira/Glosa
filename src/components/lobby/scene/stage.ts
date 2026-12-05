@@ -18,7 +18,7 @@ import {
   signalLevels,
 } from "../room-memory"
 import { NEUTRAL_SIGNALS, type RoomSignals } from "../room-signals"
-import { ACTIVITY_OF, facingOf, seatOf } from "./activities"
+import { ACTIVITY_OF, BREATH_SECONDS, facingOf, seatOf } from "./activities"
 import { buildAtmosphere } from "./atmosphere"
 import { buildBookPile } from "./book-pile"
 import { buildExterior } from "./exterior"
@@ -35,7 +35,7 @@ import { INTRO_SECONDS, introAt } from "./intro"
 import { createKit } from "./kit"
 import { type HotspotId, type Point2, ROOM, spotOf } from "./layout"
 import { MOMENT_SECONDS, easeOut } from "./moment"
-import { createMotion, endActivityOnPause } from "./motion"
+import { createMotion, endActivityOnPause, gait, idle } from "./motion"
 import { buildPeople } from "./people"
 import { PICK_VOLUMES } from "./pick-volumes"
 import { pickAt } from "./picker"
@@ -89,6 +89,11 @@ export type StageOptions = {
    * from outside), the camera not movable. Without it the intro plays on `playIntro`.
    */
   debugIntro?: number
+  /**
+   * For the harness, in the still mode: Anda held standing idle at the top
+   * of a breath, or mid-stride.
+   */
+  debugAnda?: "idle" | "walk"
 }
 
 /** A finished book on the gallery: its cover, or a coloured face without one. */
@@ -337,7 +342,12 @@ function buildStage(
   } else {
     scene.background = exterior.background
   }
-  const motion = createMotion(people)
+  const motion = createMotion(people, {
+    // Anda looks up at the star map: its stars light one by one (spec 3H §3.8).
+    onActivity: (id) => {
+      if (id === "peta-bintang") starMap.flash()
+    },
+  })
   motion.update(0, 0)
   // The still image (mode "still") and the camera-bounds test have no rings.
   const highlight = mode === "normal" ? buildHighlight(scene) : null
@@ -479,6 +489,7 @@ function buildStage(
   const applyAmbient = () => {
     atmosphere.setOn(ambientOn())
     starMap.setAmbient(ambientOn())
+    motion.setAmbient(ambientOn())
   }
   applyAmbient()
   // The animation's own time: it moves only while frames run, so nothing
@@ -731,6 +742,14 @@ function buildStage(
   if (options.debugIntro !== undefined && mode !== "test") {
     void startIntro(options.debugIntro, true)
   }
+  if (options.debugAnda === "idle") {
+    // At the top of a breath (the chest at rest is where it stands now).
+    idle(people.anda, people.anda.chest.position.y, BREATH_SECONDS / 2, true)
+  } else if (options.debugAnda === "walk") {
+    // Mid-stride, the legs apart, seen from the side (toward screen right).
+    gait(people.anda, Math.PI / 2)
+    people.anda.root.rotation.y = (3 * Math.PI) / 4
+  }
   // Listeners last, so a build that throws leaves none behind.
   controls.addEventListener("change", onControlsChange)
   const observer = new ResizeObserver(resize)
@@ -780,7 +799,7 @@ function buildStage(
       // next then finds them in place.
       const instant = how?.instant === true || !animates() || paused
       if (instant) motion.walkTo(spotOf(id).stand, true)
-      const done = motion.perform(ACTIVITY_OF[id], facingOf(id), seatOf(id))
+      const done = motion.perform(ACTIVITY_OF[id], facingOf(id), seatOf(id), id)
       if (instant) motion.skip()
       // Wakes the loop: it runs until the activity is done (Activity.acting).
       requestRender()

@@ -3,10 +3,18 @@ import {
   type ActivityId,
   HELD,
   STAND,
+  breath,
+  idleLook,
   poseAt,
   walkSpeed,
 } from "./activities"
-import { ANDA_RADIUS, type Point2, WALK_BOUNDS, walkBlockers } from "./layout"
+import {
+  ANDA_RADIUS,
+  type HotspotId,
+  type Point2,
+  WALK_BOUNDS,
+  walkBlockers,
+} from "./layout"
 import { type Figure, type People, applyPose } from "./people"
 import { RUN_START, type Run, finishRun, stepRun } from "./run"
 import {
@@ -23,25 +31,52 @@ const CADENCE = 9
 const BOB = 0.03
 const SWAY = (4 * Math.PI) / 180
 
-/** Legs and arms swing opposite each other; a knee bends on its back swing. */
+/** How far the legs swing either way at full stride, and the arms with them. */
+const LEG_SWING = 0.45
+const ARM_SWING = 0.7 * LEG_SWING
+/** The elbows, a little bent at rest, bend this much more as the arm swings ahead. */
+const ELBOW_SWING = 0.25
+
+/**
+ * Each arm swings against the leg on its own side; a knee and an elbow bend
+ * as their limb swings ahead.
+ */
 function stride(figure: Figure, swing: number) {
   const [left, right] = figure.legs
   left.hip.rotation.x = swing
   right.hip.rotation.x = -swing
   left.knee.rotation.x = Math.max(0, -swing) * 0.8
   right.knee.rotation.x = Math.max(0, swing) * 0.8
-  figure.arms[0].rotation.x = -swing * 0.7
-  figure.arms[1].rotation.x = swing * 0.7
+  const ahead = [swing * 0.7, -swing * 0.7]
+  figure.arms.forEach((arm, i) => {
+    arm.rotation.x = -ahead[i]
+    const bend =
+      STAND.elbows[i] + (ELBOW_SWING * Math.max(0, ahead[i])) / ARM_SWING
+    figure.elbows[i].rotation.x = -bend
+  })
 }
 
 /**
  * The body bobs ±BOB (lowest with the legs apart, highest as they pass) and
- * sways ±4° toward the leg it stands on; `phase` 0 stands still.
+ * the hips sway ±4° toward the leg they stand on, while the chest keeps
+ * level, so the head stays steady; `phase` null stands still.
  */
-function gait(figure: Figure, phase: number | null) {
+export function gait(figure: Figure, phase: number | null) {
+  const sway = phase === null ? 0 : SWAY * Math.sin(phase)
   figure.body.position.y = phase === null ? 0 : BOB * Math.cos(2 * phase)
-  figure.body.rotation.z = phase === null ? 0 : SWAY * Math.sin(phase)
-  stride(figure, phase === null ? 0 : Math.sin(phase) * 0.45)
+  figure.body.rotation.z = sway
+  figure.chest.rotation.z = -sway
+  stride(figure, phase === null ? 0 : Math.sin(phase) * LEG_SWING)
+}
+
+/**
+ * Standing idle at time t (spec 3H tambahan §2.2): with `on`, the chest
+ * rises and falls with the breath and the head glances aside now and then;
+ * else both are still. `chestY`: the chest's place at rest.
+ */
+export function idle(figure: Figure, chestY: number, t: number, on: boolean) {
+  figure.chest.position.y = chestY + (on ? breath(t) : 0)
+  figure.head.rotation.y = on ? idleLook(t) : 0
 }
 
 const easeOut = (k: number) => 1 - Math.pow(1 - k, 3)
@@ -87,12 +122,14 @@ export type Motion = {
    * Does an activity once the walk under way ends (spec 3F §4A.1): turns to
    * `facing`, slides into `seat` when it is done sitting, and blends into its
    * pose, which it then keeps. Resolves when the pose is reached, or on
-   * skip. A run still under way is resolved first.
+   * skip. A run still under way is resolved first. `place`: the hotspot it
+   * is done for, told to `onActivity` as the activity starts.
    */
   perform: (
     activity: ActivityId,
     facing: Point2,
-    seat?: Point2 | null
+    seat?: Point2 | null,
+    place?: HotspotId | null
   ) => Promise<void>
   /** Ends the walk and the activity at once, in the activity's pose; its promise resolves. */
   skip: () => void
@@ -100,12 +137,24 @@ export type Motion = {
   rest: () => void
   /** Whether a run is on its way or acting (the stage keeps drawing until it ends). */
   acting: () => boolean
+  /**
+   * The ambient motion (spec 3H tambahan §2.2): while on, Anda breathes and
+   * glances aside when standing idle; off, both stop.
+   */
+  setAmbient: (on: boolean) => void
+}
+
+export type MotionHooks = {
+  /** An activity starts, Anda there (not when done at once): e.g. the stars flash for "peta-bintang". */
+  onActivity?: (place: HotspotId) => void
 }
 
 /** The study's light animation: Anda walking and doing the hotspots' activities (spec 3F §3.1, §4A.1); the ring stays still (§3.6). */
-export function createMotion(people: People): Motion {
+export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
   const figure = people.anda
   const root = figure.root
+  const chestY = figure.chest.position.y
+  let ambient = false
   let route: Array<Point2> = []
   let leg = 0
   let legProgress = 0
@@ -117,6 +166,7 @@ export function createMotion(people: People): Motion {
   /** The tap under way: its run, what it does, and the promise to resolve. */
   let run: Run | null = null
   let activity: ActivityId | null = null
+  let place: HotspotId | null = null
   let facing: Point2 = [0, 0]
   let seat: Point2 | null = null
   let resolve: (() => void) | null = null
@@ -197,16 +247,27 @@ export function createMotion(people: People): Motion {
     for (const thing of Object.values(people.held)) thing.visible = false
   }
 
-  function update(t: number, dt: number) {
-    walk(t, dt)
+  /** Moves the run under way on by dt: the walk there, then the activity. */
+  function play(dt: number) {
     if (!run || run.phase === "done") return
+    const before = run.phase
     run = stepRun(run, dt, route.length > 0)
     if (run.phase === "walk") return
+    if (before === "walk" && place !== null) hooks.onActivity?.(place)
     act(run.t / ACTIVITY_SECONDS)
     if (run.phase === "done") {
       dropProp()
       settle()
     }
+  }
+
+  function update(t: number, dt: number) {
+    walk(t, dt)
+    play(dt)
+    // Breathing and glancing: only standing idle, never on the way or in a pose.
+    const still = route.length === 0 && actFrom === null
+    const running = run !== null && run.phase !== "done"
+    idle(figure, chestY, t, ambient && still && !running)
   }
 
   function rest() {
@@ -297,11 +358,13 @@ export function createMotion(people: People): Motion {
   function perform(
     next: ActivityId,
     toward: Point2,
-    sitAt: Point2 | null = null
+    sitAt: Point2 | null = null,
+    forPlace: HotspotId | null = null
   ): Promise<void> {
     settle()
     rest()
     activity = next
+    place = forPlace
     facing = toward
     seat = sitAt
     run = RUN_START
@@ -330,5 +393,10 @@ export function createMotion(people: People): Motion {
     skip,
     rest,
     acting: () => run !== null && run.phase !== "done",
+    setAmbient(on) {
+      ambient = on
+      // Off at once: the loop may stop before the next update.
+      if (!on) idle(figure, chestY, 0, false)
+    },
   }
 }

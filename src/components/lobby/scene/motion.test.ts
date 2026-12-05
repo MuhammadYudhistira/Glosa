@@ -1,6 +1,11 @@
 import * as THREE from "three"
 import { describe, expect, it, vi } from "vitest"
-import { ACTIVITY_SECONDS, POSES, WALK_MAX_SECONDS } from "./activities"
+import {
+  ACTIVITY_SECONDS,
+  BREATH_LIFT,
+  POSES,
+  WALK_MAX_SECONDS,
+} from "./activities"
 import { createKit } from "./kit"
 import { ANDA_START, type Point2 } from "./layout"
 import { createMotion, endActivityOnPause, handAway } from "./motion"
@@ -188,6 +193,105 @@ describe("motion: an activity done at once", () => {
     motion.walkTo(ANDA_START, true)
     expect(built.anda.body.position.y).toBeCloseTo(0)
     expect(built.anda.root.position.x).toBeCloseTo(ANDA_START[0])
+  })
+})
+
+describe("motion: the hook as an activity starts", () => {
+  it("says which place's activity begins, once, as Anda reaches it", () => {
+    const built = buildPeople(createKit(new THREE.Scene()), ANDA_START)
+    const onActivity = vi.fn()
+    const motion = createMotion(built, { onActivity })
+    void motion.perform("menengadah", [1, 1], null, "peta-bintang")
+    motion.walkTo(NEAR, false)
+    motion.update(0.02, 0.02)
+    // Still walking there: the stars wait for Anda.
+    expect(onActivity).not.toHaveBeenCalled()
+    for (let i = 2; i < 100; i++) motion.update(i * 0.02, 0.02)
+    expect(onActivity).toHaveBeenCalledTimes(1)
+    expect(onActivity).toHaveBeenCalledWith("peta-bintang")
+  })
+
+  it("says nothing for an activity done at once (skip)", () => {
+    const built = buildPeople(createKit(new THREE.Scene()), ANDA_START)
+    const onActivity = vi.fn()
+    const motion = createMotion(built, { onActivity })
+    motion.walkTo(NEAR, true)
+    void motion.perform("menengadah", [1, 1], null, "peta-bintang")
+    motion.skip()
+    motion.update(0, 0.02)
+    expect(onActivity).not.toHaveBeenCalled()
+  })
+})
+
+describe("motion: breathing and glancing while standing idle (spec 3H tambahan §2.2)", () => {
+  function standing() {
+    const built = buildPeople(createKit(new THREE.Scene()), ANDA_START)
+    const motion = createMotion(built)
+    return { anda: built.anda, motion, base: built.anda.chest.position.y }
+  }
+
+  it("breathes only with the ambient motion on, and is still again when it goes off", () => {
+    const { anda, motion, base } = standing()
+    motion.update(1, 0.1)
+    expect(anda.chest.position.y).toBe(base)
+    motion.setAmbient(true)
+    motion.update(1, 0.1)
+    expect(anda.chest.position.y).toBeGreaterThan(base)
+    expect(anda.chest.position.y).toBeLessThanOrEqual(base + BREATH_LIFT)
+    // Mid-glance: the head turns aside.
+    motion.update(0.6, 0.1)
+    expect(anda.head.rotation.y).toBeCloseTo(0.35)
+    motion.setAmbient(false)
+    motion.update(2, 0.1)
+    expect(anda.chest.position.y).toBe(base)
+    expect(anda.head.rotation.y).toBe(0)
+  })
+
+  it("does not breathe while walking", () => {
+    const { anda, motion, base } = standing()
+    motion.setAmbient(true)
+    motion.walkTo(NEAR, false)
+    motion.update(1, 0.1)
+    expect(motion.walking()).toBe(true)
+    expect(anda.chest.position.y).toBe(base)
+    expect(anda.head.rotation.y).toBe(0)
+  })
+
+  it("does not breathe in an activity's pose", () => {
+    const { anda, motion, base } = standing()
+    motion.setAmbient(true)
+    motion.walkTo(NEAR, true)
+    void motion.perform("duduk-baca", [NEAR[0], NEAR[1] + 2])
+    motion.skip()
+    motion.update(0.6, 0.1)
+    expect(anda.chest.position.y).toBe(base)
+    expect(anda.head.rotation.y).toBe(0)
+  })
+})
+
+describe("motion: the walk's stride", () => {
+  it("swings each arm against its own leg, the elbows bent a little", () => {
+    const built = buildPeople(createKit(new THREE.Scene()), ANDA_START)
+    const motion = createMotion(built)
+    motion.walkTo(NEAR, false)
+    expect(motion.walking()).toBe(true)
+    const { arms, legs, elbows } = built.anda
+    let seen = 0
+    for (let i = 1; i < 60; i++) {
+      motion.update(i * 0.02, 0.02)
+      if (!motion.walking()) break
+      for (const side of [0, 1]) {
+        const leg = legs[side].hip.rotation.x
+        const arm = arms[side].rotation.x
+        if (Math.abs(leg) > 0.05) {
+          expect(Math.sign(arm)).toBe(-Math.sign(leg))
+          seen++
+        }
+        expect(-elbows[side].rotation.x).toBeGreaterThan(0)
+        expect(-elbows[side].rotation.x).toBeLessThanOrEqual(0.15 + 0.25 + 1e-9)
+      }
+    }
+    expect(seen).toBeGreaterThan(4)
   })
 })
 

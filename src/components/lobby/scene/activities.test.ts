@@ -7,6 +7,7 @@ import {
   WALK_MAX_SECONDS,
   WALK_SPEED,
   facingOf,
+  idleLook,
   poseAt,
   seatOf,
   walkSpeed,
@@ -39,12 +40,42 @@ describe("activities", () => {
     expect(ACTIVITY_OF.katalog).toBe("menulis")
   })
 
-  it("keeps only the poses the four places use for now", () => {
+  it("keeps only the poses the four places use", () => {
     expect(Object.keys(POSES).sort()).toEqual([
       "ambil-buku",
       "duduk-baca",
+      "menengadah",
       "menulis",
     ])
+  })
+
+  it("looks up at the star map from the foot of the stairs (spec 3H §3.8)", () => {
+    expect(ACTIVITY_OF["peta-bintang"]).toBe("menengadah")
+    const pose = poseAt("menengadah", ACTIVITY_SECONDS)
+    expect(pose.head).toBeLessThan(STAND.head) // chin up: the head tilts back
+    expect(seatOf("peta-bintang")).toBeNull()
+  })
+
+  it("has an activity for each of the four places and no other", () => {
+    expect(Object.keys(ACTIVITY_OF).sort()).toEqual([
+      "katalog",
+      "meja-baca",
+      "peta-bintang",
+      "rak",
+    ])
+  })
+
+  it("gives every pose two elbows, and blends them", () => {
+    expect(STAND.elbows).toEqual([0.15, 0.15])
+    for (const pose of Object.values(POSES)) expect(pose.elbows).toHaveLength(2)
+    const half = poseAt("menulis", 0.5)
+    expect(half.elbows[1]).toBeGreaterThan(
+      Math.min(STAND.elbows[1], POSES.menulis.elbows[1]) - 1e-9
+    )
+    expect(half.elbows[1]).toBeLessThan(
+      Math.max(STAND.elbows[1], POSES.menulis.elbows[1]) + 1e-9
+    )
+    expect(half.elbows[1]).not.toBe(STAND.elbows[1])
   })
 
   it("faces a point inside the room, away from where Anda stands", () => {
@@ -80,9 +111,13 @@ describe("activities", () => {
     expect(poseAt("duduk-baca", 2)).toEqual(POSES["duduk-baca"])
   })
 
-  it("sits lower than it stands to take a book", () => {
-    expect(POSES["duduk-baca"].drop).toBeGreaterThan(0.3)
+  it("sits a chair's height lower than it stands", () => {
+    for (const seated of ["duduk-baca", "menulis"] as const) {
+      expect(POSES[seated].drop, seated).toBeGreaterThan(0.2)
+      expect(POSES[seated].drop, seated).toBeLessThan(0.35)
+    }
     expect(POSES["ambil-buku"].drop).toBe(0)
+    expect(POSES.menengadah.drop).toBe(0)
   })
 
   it("sits in the armchair and on the desk chair, everywhere else at the stand point", () => {
@@ -104,6 +139,26 @@ describe("activities", () => {
     }
     // The armchair faces the room: seated in it, so does Anda.
     expect(facingOf("meja-baca")[1]).toBeGreaterThan(seatOf("meja-baca")![1])
+  })
+})
+
+describe("idleLook", () => {
+  it("keeps the head still most of the time", () => {
+    expect(idleLook(3)).toBe(0)
+    expect(idleLook(11)).toBe(0)
+  })
+
+  it("turns at most 0.35 rad, one side then the other", () => {
+    let left = 0
+    let right = 0
+    for (let t = 0; t < 16; t += 0.05) {
+      const a = idleLook(t)
+      expect(Math.abs(a)).toBeLessThanOrEqual(0.35 + 1e-9)
+      left = Math.min(left, a)
+      right = Math.max(right, a)
+    }
+    expect(left).toBeLessThan(-0.3)
+    expect(right).toBeGreaterThan(0.3)
   })
 })
 

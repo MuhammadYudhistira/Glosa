@@ -208,6 +208,42 @@ describe("Anda in the study", () => {
   })
 })
 
+describe("Anda's ways on the ground floor (spec 3H §3.8)", () => {
+  const stairs = footprint(FURNITURE.find((f) => f.id === "stairs")!)
+  const lengthOf = (
+    from: readonly [number, number],
+    path: ReadonlyArray<readonly [number, number]>
+  ) => {
+    let length = 0
+    let previous = from
+    for (const point of path) {
+      length += Math.hypot(point[0] - previous[0], point[1] - previous[1])
+      previous = point
+    }
+    return length
+  }
+
+  it("leads from the start to every place within 9 m, never onto the stairs", () => {
+    for (const { id, stand } of HOTSPOT_SPOTS) {
+      const path = findPath(
+        ANDA_START,
+        stand,
+        WALK_BOUNDS,
+        walkBlockers(),
+        ANDA_RADIUS
+      )
+      expect(path.length, id).toBeGreaterThan(0)
+      expect(lengthOf(ANDA_START, path), id).toBeLessThanOrEqual(9)
+      for (const [x, z] of [ANDA_START, ...path]) {
+        const inside =
+          x > stairs.x0 && x < stairs.x1 && z > stairs.z0 && z < stairs.z1
+        expect(inside, `${id} at ${x},${z}`).toBe(false)
+      }
+      expect(crosses(path, ANDA_START, stairs), id).toBe(false)
+    }
+  })
+})
+
 describe("sameBoxes", () => {
   const a: Box2 = { x0: 0, x1: 1, z0: 0, z1: 1 }
   const b: Box2 = { x0: 2, x1: 3, z0: 2, z1: 3 }

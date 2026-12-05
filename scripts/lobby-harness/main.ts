@@ -38,11 +38,17 @@ const heldAt =
       ? Number(introParam)
       : undefined
 
+// ?anda=idle|walk: Anda held at the top of a breath, or mid-stride (mode=still).
+const andaParam = params.get("anda")
+const debugAnda =
+  andaParam === "idle" || andaParam === "walk" ? andaParam : undefined
+
 const stage = await createStage({
   host,
   mode,
   mood,
   debugIntro: Number.isFinite(heldAt) ? heldAt : undefined,
+  debugAnda,
   quality: mode === "test" ? "diam" : "tinggi",
   view: startView({ width: host.clientWidth, height: host.clientHeight }),
   anda: ANDA_START,
