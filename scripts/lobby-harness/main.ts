@@ -71,7 +71,10 @@ const starDates = (params.get("stars") ?? "")
   .map(Number)
   .filter((date) => Number.isInteger(date) && date >= 1 && date <= 31)
 const todayParam = Number(params.get("today"))
-stage.setStars(starDates, starDates.includes(todayParam) ? todayParam : null)
+// Without ?stars the still image keeps its neutral map.
+if (params.has("stars")) {
+  stage.setStars(starDates, starDates.includes(todayParam) ? todayParam : null)
+}
 // ?gallery=<n>: n sample finished books on the gallery, without covers (up to GALLERY_SLOTS).
 const galleryCount = Math.min(Number(params.get("gallery") ?? 0), GALLERY_SLOTS)
 if (galleryCount > 0) {

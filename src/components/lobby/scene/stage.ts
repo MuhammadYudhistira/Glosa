@@ -20,6 +20,7 @@ import {
 import { NEUTRAL_SIGNALS, type RoomSignals } from "../room-signals"
 import { ACTIVITY_OF, facingOf, seatOf } from "./activities"
 import { buildAtmosphere } from "./atmosphere"
+import { buildBookPile } from "./book-pile"
 import { buildExterior } from "./exterior"
 import {
   type Activity,
@@ -28,6 +29,7 @@ import {
   moving,
   viewMoved,
 } from "./frame-loop"
+import { buildGallery } from "./gallery"
 import { buildHighlight } from "./highlight"
 import { INTRO_SECONDS, introAt } from "./intro"
 import { createKit } from "./kit"
@@ -53,6 +55,9 @@ import { MEASURE_MS, type Quality, nextQuality } from "./quality"
 import { buildWindowLights } from "./lights"
 import { buildOutsideLights } from "./outside-lights"
 import { buildRoom } from "./room"
+import { RAK_CAPACITY, rakBooks } from "./shelf-books"
+import { buildSpines } from "./spines"
+import { buildStarMap } from "./star-map"
 import { buildTextures } from "./textures"
 
 /**
@@ -278,6 +283,7 @@ function buildStage(
       const textures = buildTextures(kit)
       const room = buildRoom(kit, textures)
       const windows = buildWindowLights(kit, textures)
+      const { anchors } = room
       const exterior = buildExterior(kit, textures)
       return {
         textures,
@@ -294,6 +300,14 @@ function buildStage(
           windows,
         }),
         people: buildPeople(kit, options.anda),
+        rak: buildSpines(anchors.rakBooks, RAK_CAPACITY),
+        gallery: buildGallery(
+          kit,
+          { covers: anchors.galleryCovers, spines: anchors.galleryBooks },
+          requestRender
+        ),
+        starMap: buildStarMap(kit, anchors.starMap, requestRender),
+        pile: buildBookPile(kit, anchors.pile),
       }
     } catch (error) {
       releaseScene()
@@ -308,6 +322,10 @@ function buildStage(
     exterior,
     atmosphere,
     outsideLights,
+    rak,
+    gallery,
+    starMap,
+    pile,
   } = built
   outsideLights.setTier(quality)
   if (mode === "test") {
@@ -324,13 +342,9 @@ function buildStage(
   // The still image (mode "still") and the camera-bounds test have no rings.
   const highlight = mode === "normal" ? buildHighlight(scene) : null
 
-  // What the room shows, kept for Task 9 (the shelves, the gallery and the
-  // star map are built then); the setters only store and ask for a frame.
-  const shown = {
-    shelfHues: [] as ReadonlyArray<number>,
-    gallery: [] as ReadonlyArray<GalleryBook>,
-    stars: { dates: [] as ReadonlyArray<number>, today: null as number | null },
-  }
+  // The still image shows a neutral map (spec 3H §3.5); the harness and the
+  // app say the real days with setStars.
+  if (mode === "still") starMap.set([1, 3, 4, 8, 12, 13, 17], null)
 
   let signals: RoomSignals = NEUTRAL_SIGNALS
   /** The moment of change under way: the room it starts from, and how far it is (0..1). */
@@ -379,11 +393,12 @@ function buildStage(
       beamStrength: rig.beam.strength,
     })
     // In a moment of change, what changed comes in from the last visit's
-    // room. The pile is wired in Task 9.
-    const { fire, desk } = signalLevels(
-      signals,
-      moment && { ...moment, k: easeOut(moment.t) }
-    )
+    // room.
+    const {
+      fire,
+      desk,
+      pile: pileLevel,
+    } = signalLevels(signals, moment && { ...moment, k: easeOut(moment.t) })
     const candleGlow = Math.min(1, rig.candles)
     room.candles.light.intensity = 24 * rig.candles
     glowOpacity(room.candles.glows, candleGlow)
@@ -395,6 +410,7 @@ function buildStage(
     const deskLevel = 0.35 + 0.65 * desk
     room.desk.light.intensity = 3.5 * rig.candles * deskLevel
     glowOpacity(room.desk.glows, Math.min(1, rig.candles * deskLevel))
+    pile.set(pileLevel)
     renderer.toneMappingExposure = rig.exposure
   }
 
@@ -461,6 +477,7 @@ function buildStage(
   /** The ambient motion (spec 3H §5.4): the high tier of the moving room, not behind a popup. */
   const ambientOn = () => mode === "normal" && quality === "tinggi" && !paused
   atmosphere.setOn(ambientOn())
+  starMap.setAmbient(ambientOn())
   // The animation's own time: it moves only while frames run, so nothing
   // jumps after a pause, a hidden tab or an idle spell.
   let clock = performance.now() / 1000
@@ -483,6 +500,7 @@ function buildStage(
     key.castShadow = fancy && next === "tinggi"
     outsideLights.setTier(next)
     atmosphere.setOn(ambientOn())
+    starMap.setAmbient(ambientOn())
     // The loop stops at "diam": "Anda" must not stay frozen mid-walk or
     // mid-activity, nor the light mid-blend.
     if (next === "diam") {
@@ -535,6 +553,9 @@ function buildStage(
     if (relight) applyRig(current)
     motion.update(clock, dt)
     atmosphere.update(clock, dt)
+    // Both are in a moment of change while they move.
+    const showing = gallery.update(dt)
+    const mapMoving = starMap.update(clock, dt)
     if (intro) {
       if (!intro.hold) {
         intro.t += dt
@@ -554,7 +575,11 @@ function buildStage(
       decor: false,
       acting: motion.acting(),
       // The intro is a moment too: it runs frame after frame (not when held).
-      moment: moment !== null || (intro !== null && !intro.hold),
+      moment:
+        moment !== null ||
+        showing ||
+        mapMoving ||
+        (intro !== null && !intro.hold),
       ambient: ambientOn(),
     }
     return moving(lastActivity)
@@ -608,6 +633,8 @@ function buildStage(
 
   /** Ends a moment of change at once: the room as it is now. */
   function finishMoment() {
+    gallery.rest()
+    starMap.rest()
     if (!moment) return
     moment = null
     applyRig(current)
@@ -714,19 +741,19 @@ function buildStage(
 
   return {
     get books() {
-      return shown.shelfHues.length
+      return rak.count
     },
     setMood,
     setShelves(hues) {
-      shown.shelfHues = hues
+      rak.set(rakBooks(hues))
       requestRender()
     },
     setGallery(books) {
-      shown.gallery = books
+      gallery.set(books)
       requestRender()
     },
     setStars(dates, today) {
-      shown.stars = { dates, today }
+      starMap.set(dates, today)
       requestRender()
     },
     setSignals(next) {
@@ -771,6 +798,14 @@ function buildStage(
     playMoments(start, changes) {
       if (!animates() || paused || changes.length === 0) return
       moment = { from: start, changes: [...changes], t: 0 }
+      if (changes.includes("gallery")) gallery.arrive()
+      if (changes.includes("month")) {
+        // The old month's places are not kept: its first dates, as many as it had.
+        starMap.play(
+          "month",
+          Array.from({ length: start.stars }, (_, i) => i + 1)
+        )
+      } else if (changes.includes("star")) starMap.play("star", [])
       applyRig(current)
       // Wakes the loop: it runs until the moment is over (Activity.moment).
       requestRender()
@@ -817,6 +852,10 @@ function buildStage(
       outsideLights.dispose()
       atmosphere.dispose()
       exterior.dispose()
+      rak.dispose()
+      gallery.dispose()
+      starMap.dispose()
+      pile.dispose()
       releaseScene()
       room.dispose()
       windows.dispose()
