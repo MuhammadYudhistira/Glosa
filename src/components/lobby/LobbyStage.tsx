@@ -11,6 +11,7 @@ import {
 import { BookDetailPanel } from "@/components/lobby/BookDetailPanel"
 import { ContinueSheet } from "@/components/lobby/ContinueSheet"
 import { Greeting, useGreetingShown } from "@/components/lobby/Greeting"
+import { Joystick } from "@/components/lobby/Joystick"
 import { ShelfWelcome, ReadingHint } from "@/components/lobby/LobbyBubbles"
 import {
   LobbyScene,
@@ -25,7 +26,11 @@ import {
   lobbyHotspots,
   summarizeLobby,
 } from "@/components/lobby/lobby-data"
-import { usePlaceHint } from "@/components/lobby/place-hint"
+import {
+  readPlaceHintSeen,
+  useDriveHint,
+  usePlaceHint,
+} from "@/components/lobby/place-hint"
 import { type PlaceFacts, placeStatus } from "@/components/lobby/place-status"
 import {
   type RoomSnapshot,
@@ -39,6 +44,9 @@ import { roomSignals } from "@/components/lobby/room-signals"
 import { shouldPlayIntro } from "@/components/lobby/scene/intro"
 import type { Quality } from "@/components/lobby/scene/quality"
 import { type HotspotId, spotOf } from "@/components/lobby/scene/layout"
+import { nearestPlace } from "@/components/lobby/scene/steer"
+import { useDrive } from "@/components/lobby/use-drive"
+import { useDriveKeys } from "@/components/lobby/use-drive-keys"
 import { useAndaSpot } from "@/components/lobby/useAndaSpot"
 import { useSheetHeight } from "@/components/lobby/use-sheet-height"
 import { coverHue } from "@/components/shelf/BookCover"
@@ -176,6 +184,13 @@ export function LobbyStage({
   useEffect(() => {
     chosenNow.current = chosen
   }, [chosen])
+  /** The open card came from stopping near a place, not from a tap or the keyboard (spec 3H tambahan §3.6). */
+  const near = useRef(false)
+  useEffect(() => {
+    if (chosen === null) near.current = false
+  }, [chosen])
+  /** Anda was driven away from the place being walked to: its page must not open. */
+  const aborted = useRef(false)
 
   // A popup opening closes the book's details, or they would come back after
   // it and take its focus. A book picked over a popup stays: popup was on.
@@ -268,6 +283,70 @@ export function LobbyStage({
     picked: chosen !== null || hovered !== null,
   })
   const highlight = paused ? null : (lit ?? hovered ?? cardId)
+
+  // Driving Anda (spec 3H tambahan §3): W A S D with a mouse, the stick on a
+  // phone, where the room moves and nothing covers it.
+  const driveEnabled =
+    sceneLive &&
+    sceneQuality !== null &&
+    sceneQuality !== "diam" &&
+    !paused &&
+    !introPlaying
+  const driveHint = useDriveHint({
+    fine,
+    placeHintDone: !hint.shown && readPlaceHintSeen(),
+    live: sceneLive && introOver,
+    popup,
+  })
+  const drive = useDrive({
+    scene: sceneRef,
+    enabled: driveEnabled,
+    onStart: () => {
+      // The walk to a place under way ends (its page does not open), and a
+      // card that came from standing near a place goes.
+      if (running.current) aborted.current = true
+      if (near.current) {
+        near.current = false
+        setChosen(null)
+      }
+      setReadingHint(false)
+      driveHint.end()
+    },
+    onStop: (at) => {
+      moveAnda(at)
+      const id = nearestPlace(at)
+      if (id) {
+        setChosen(id)
+        near.current = true
+      }
+    },
+  })
+  useDriveKeys({
+    enabled: driveEnabled && fine,
+    onChange: (screen) => drive(screen, screen ? 1 : 0),
+  })
+  // Enter opens the page of the card that stopping near a place brought up.
+  const onEnter = useRef<(event: KeyboardEvent) => void>(() => undefined)
+  useEffect(() => {
+    onEnter.current = (event) => {
+      if (event.key !== "Enter" || event.repeat) return
+      if (!cardId || !near.current || !fine) return
+      const { target } = event
+      if (
+        target instanceof Element &&
+        target.closest("input, textarea, select, button, a, [contenteditable]")
+      ) {
+        return
+      }
+      event.preventDefault()
+      void activate(cardId, { keyboard: true })
+    }
+  })
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => onEnter.current(event)
+    window.addEventListener("keydown", listen)
+    return () => window.removeEventListener("keydown", listen)
+  }, [])
   useSheetHeight(
     pageRef,
     `${popup}:${summary.lastRead?.id ?? ""}:${books.length === 0}`
@@ -353,6 +432,7 @@ export function LobbyStage({
     moveAnda(spotOf(id).stand)
     setReadingHint(false)
     setChosen(null)
+    near.current = false
     // From the keyboard the page opens at once and Anda is in the activity's
     // pose at once (spec 3F §4A.1): no walk, no activity, nothing awaited.
     if (how.keyboard) {
@@ -362,6 +442,7 @@ export function LobbyStage({
     } else if (sceneRef.current) {
       running.current = true
       target.current = id
+      aborted.current = false
       setLit(id)
       newer.current = null
       try {
@@ -373,6 +454,11 @@ export function LobbyStage({
       } finally {
         running.current = false
         setLit(null)
+      }
+      // Driven away during the await (the ref changes under the compiler).
+      if (aborted.current as boolean) {
+        aborted.current = false
+        return
       }
       // Set by a tap during the await, which the compiler cannot see.
       const next = (newer.current as HotspotId | null) ?? id
@@ -387,6 +473,7 @@ export function LobbyStage({
   /** A tap on the scene (spec 3G §3.1, §3.2): a card on a phone, the page at once with a mouse. */
   function tapPlace(id: HotspotId | null) {
     if (paused) return
+    near.current = false
     // While Anda is on the way every tap on a place skips; the last decides (spec 3F §4A.1).
     if (running.current) {
       if (id) void activate(id, { keyboard: false })
@@ -483,6 +570,7 @@ export function LobbyStage({
           onFocusPlace={(id) => {
             // While Anda is on the way the walk decides, not the focus.
             if (!paused && !running.current && !quietFocus.current) {
+              near.current = false
               setChosen(id)
             }
           }}
@@ -557,6 +645,13 @@ export function LobbyStage({
           />
           {introPlaying && <IntroSkip onSkip={skipIntro} />}
           {hint.shown && !cardId && <PlaceHint fine={fine} onDone={hint.end} />}
+          {driveHint.shown && !hint.shown && !cardId && (
+            <PlaceHint
+              text="Tekan W A S D untuk berjalan"
+              onDone={driveHint.end}
+            />
+          )}
+          {driveEnabled && !fine && <Joystick onChange={drive} />}
           {cardId && (
             <PlaceCard
               name={hotspots.find((spot) => spot.id === cardId)?.label ?? ""}

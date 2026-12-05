@@ -13,6 +13,7 @@ import {
   centerOn,
   startView,
 } from "@/components/lobby/scene/projection"
+import { screenToFloor } from "@/components/lobby/scene/steer"
 import type { Mood } from "@/components/lobby/scene/daylight"
 import { NEUTRAL_SIGNALS } from "@/components/lobby/room-signals"
 import type { RoomChange, RoomSnapshot } from "@/components/lobby/room-memory"
@@ -144,6 +145,19 @@ if (fromParam) {
     )
   stage.playMoments(JSON.parse(fromParam) as RoomSnapshot, changes)
   wait = Number(params.get("wait") ?? 1200)
+}
+// ?drive=<x>,<y>,<seconds>: Anda driven along that screen direction (x right,
+// y up) for that long, like W A S D held (mode=normal).
+const driveParam = params.get("drive")
+if (driveParam) {
+  const [x = 0, y = 0, seconds = 1] = driveParam.split(",").map(Number)
+  const length = Math.hypot(x, y)
+  if (length > 0) {
+    stage.drive(screenToFloor([x / length, y / length]), 1)
+    await new Promise((resolve) => setTimeout(resolve, seconds * 1000))
+    stage.drive(null, 0)
+    document.body.dataset.andaAt = stage.andaAt().join(",")
+  }
 }
 if (introParam === "play") await stage.playIntro()
 document.body.dataset.books = String(stage.books)

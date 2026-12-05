@@ -6,9 +6,12 @@ export const PLACE_HINT_MS = 6000
 /** The one line that says how to learn a place's name; shown once on a device. */
 export function PlaceHint({
   fine,
+  text,
   onDone,
 }: {
-  fine: boolean
+  fine?: boolean
+  /** Another line instead of the one for `fine`. */
+  text?: string
   onDone: () => void
 }) {
   useEffect(() => {
@@ -17,9 +20,10 @@ export function PlaceHint({
   }, [onDone])
   return (
     <output className="lobby-hint lobby-overlay">
-      {fine
-        ? "Arahkan kursor ke benda untuk melihat namanya"
-        : "Ketuk benda untuk melihat namanya"}
+      {text ??
+        (fine
+          ? "Arahkan kursor ke benda untuk melihat namanya"
+          : "Ketuk benda untuk melihat namanya")}
     </output>
   )
 }

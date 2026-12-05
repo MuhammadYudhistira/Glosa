@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { PLACE_HINT_KEY } from "@/lib/local/keys"
+import { DRIVE_HINT_KEY, PLACE_HINT_KEY } from "@/lib/local/keys"
 
 export function readPlaceHintSeen(): boolean {
   try {
@@ -48,4 +48,41 @@ export function usePlaceHint({
     if (hint === "shown" && picked) end()
   }, [hint, picked, end])
   return { shown: hint === "shown", end }
+}
+
+function readDriveHintSeen(): boolean {
+  try {
+    return localStorage.getItem(DRIVE_HINT_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The W A S D line (spec 3H tambahan §3.2): once per device, on a mouse device,
+ * after the place hint was seen, when the live room shows with no popup.
+ */
+export function useDriveHint({
+  fine,
+  placeHintDone,
+  live,
+  popup,
+}: {
+  fine: boolean
+  placeHintDone: boolean
+  live: boolean
+  popup: boolean
+}): { shown: boolean; end: () => void } {
+  const [done, setDone] = useState(false)
+  const end = useCallback(() => {
+    setDone(true)
+    try {
+      localStorage.setItem(DRIVE_HINT_KEY, "1")
+    } catch {
+      // Storage can be off (private windows): the line may show again.
+    }
+  }, [])
+  const shown =
+    !done && fine && placeHintDone && live && !popup && !readDriveHintSeen()
+  return { shown, end }
 }

@@ -5,11 +5,13 @@ import {
   BREATH_LIFT,
   POSES,
   WALK_MAX_SECONDS,
+  WALK_SPEED,
 } from "./activities"
 import { createKit } from "./kit"
 import { ANDA_START, type Point2 } from "./layout"
 import { createMotion, endActivityOnPause, handAway } from "./motion"
 import { buildPeople } from "./people"
+import { TURN_SPEED } from "./steer"
 
 function setup() {
   const people = buildPeople(createKit(new THREE.Scene()), ANDA_START)
@@ -301,5 +303,135 @@ describe("handAway (the camera looks from +X +Z)", () => {
     expect(handAway(-Math.PI / 2)).toBe(false) // -X, the shelves and the door
     expect(handAway(Math.PI)).toBe(true) // -Z, the plant and the cabinet
     expect(handAway(Math.PI / 2)).toBe(true) // +X
+  })
+})
+
+describe("motion: driven by the keys or the stick (spec 3H tambahan §3.4, §3.5)", () => {
+  function driven() {
+    const built = buildPeople(createKit(new THREE.Scene()), ANDA_START)
+    const motion = createMotion(built)
+    return { built, motion, root: built.anda.root }
+  }
+
+  it("walks at WALK_SPEED along the direction, and stands when let go", () => {
+    const { built, motion, root } = driven()
+    const x0 = root.position.x
+    // West: the way NEAR lies, free of furniture.
+    motion.drive([-1, 0], 1)
+    expect(motion.driving()).toBe(true)
+    motion.update(0, 0.5)
+    expect(root.position.x).toBeCloseTo(x0 - WALK_SPEED * 0.5)
+    expect(motion.at()[0]).toBeCloseTo(root.position.x)
+    motion.drive(null, 0)
+    expect(motion.driving()).toBe(false)
+    expect(built.anda.legs[0].hip.rotation.x).toBe(0)
+    expect(built.anda.body.position.y).toBe(0)
+  })
+
+  it("goes at the share of the speed it is given", () => {
+    const { motion, root } = driven()
+    const x0 = root.position.x
+    motion.drive([-1, 0], 0.5)
+    motion.update(0, 0.5)
+    expect(root.position.x).toBeCloseTo(x0 - WALK_SPEED * 0.25)
+  })
+
+  it("an amount of 0 stops it", () => {
+    const { motion } = driven()
+    motion.drive([1, 0], 1)
+    motion.drive([1, 0], 0)
+    expect(motion.driving()).toBe(false)
+  })
+
+  it("turns toward the way of travel by at most TURN_SPEED a second", () => {
+    const { motion, root } = driven()
+    root.rotation.y = 0
+    motion.drive([0, -1], 1)
+    motion.update(0, 0.1)
+    expect(Math.abs(root.rotation.y)).toBeLessThanOrEqual(
+      TURN_SPEED * 0.1 + 1e-9
+    )
+    expect(Math.abs(root.rotation.y)).toBeGreaterThan(0)
+    for (let i = 0; i < 20; i++) motion.update(0.1 * (i + 1), 0.1)
+    expect(Math.abs(Math.abs(root.rotation.y) - Math.PI)).toBeLessThan(1e-6)
+  })
+
+  it("never ends in the wall or the furniture", () => {
+    const { motion, root } = driven()
+    motion.drive([-1, 0], 1)
+    for (let i = 0; i < 400; i++) motion.update(i * 0.02, 0.02)
+    expect(root.position.x).toBeGreaterThanOrEqual(0.3 - 1e-9)
+  })
+
+  it("ends an activity under way: the promise resolves and the prop goes", async () => {
+    const built = buildPeople(createKit(new THREE.Scene()), ANDA_START)
+    const motion = createMotion(built)
+    const done = vi.fn()
+    void motion.perform("ambil-buku", [NEAR[0], NEAR[1] - 2]).then(done)
+    motion.walkTo(NEAR, true)
+    motion.update(0, 0.3)
+    expect(built.held.buku.visible).toBe(true)
+    motion.drive([1, 0], 1)
+    await Promise.resolve()
+    expect(done).toHaveBeenCalledTimes(1)
+    expect(built.held.buku.visible).toBe(false)
+    expect(motion.acting()).toBe(false)
+  })
+
+  it("from a chair, stands up first, then walks from where the walk ended", () => {
+    const built = buildPeople(createKit(new THREE.Scene()), ANDA_START)
+    const motion = createMotion(built)
+    const root = built.anda.root
+    const seat: Point2 = [NEAR[0], NEAR[1] - 0.8]
+    void motion.perform("duduk-baca", [NEAR[0], 9], seat)
+    motion.walkTo(NEAR, true)
+    motion.skip()
+    motion.drive([1, 0], 1)
+    // Up from the chair at once, but not yet walking.
+    expect(root.position.x).toBeCloseTo(NEAR[0])
+    expect(root.position.z).toBeCloseTo(NEAR[1])
+    motion.update(0, 0.1)
+    expect(root.position.x).toBeCloseTo(NEAR[0])
+    // Halfway up: the hips still lowered, but less than on the chair.
+    expect(built.anda.body.position.y).toBeLessThan(0)
+    expect(built.anda.body.position.y).toBeGreaterThan(
+      -POSES["duduk-baca"].drop
+    )
+    for (let i = 1; i <= 3; i++) motion.update(0.1 * i, 0.1)
+    motion.update(0.4, 0.1)
+    expect(root.position.x).toBeGreaterThan(NEAR[0])
+    expect(root.position.z).toBeCloseTo(NEAR[1])
+  })
+
+  it("cancels a walk to a spot", () => {
+    const { motion } = driven()
+    motion.walkTo(NEAR, false)
+    expect(motion.walking()).toBe(true)
+    motion.drive([0, 1], 1)
+    expect(motion.walking()).toBe(false)
+  })
+
+  it("does not breathe or glance while driven", () => {
+    const built = buildPeople(createKit(new THREE.Scene()), ANDA_START)
+    const motion = createMotion(built)
+    const base = built.anda.chest.position.y
+    motion.setAmbient(true)
+    motion.update(1, 0.1)
+    expect(built.anda.chest.position.y).toBeGreaterThan(base)
+    motion.drive([1, 0], 1)
+    motion.update(1.1, 0.1)
+    expect(built.anda.chest.position.y).toBe(base)
+    expect(built.anda.head.rotation.y).toBe(0)
+  })
+
+  it("walkTo the spot already stood on and standing changes nothing", () => {
+    const built = buildPeople(createKit(new THREE.Scene()), ANDA_START)
+    const motion = createMotion(built)
+    built.anda.root.rotation.y = 1.2
+    built.anda.head.rotation.y = 0.3
+    motion.walkTo([ANDA_START[0] + 0.004, ANDA_START[1]], false)
+    expect(motion.walking()).toBe(false)
+    expect(built.anda.root.rotation.y).toBe(1.2)
+    expect(built.anda.head.rotation.y).toBe(0.3)
   })
 })

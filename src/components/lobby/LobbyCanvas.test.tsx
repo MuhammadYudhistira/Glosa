@@ -25,6 +25,8 @@ const stage = vi.hoisted(() => ({
   playMoments: vi.fn(),
   playIntro: vi.fn(() => Promise.resolve()),
   skipIntro: vi.fn(),
+  drive: vi.fn(),
+  andaAt: vi.fn((): [number, number] => [1, 2]),
   dispose: vi.fn(),
 }))
 vi.mock("./scene/stage", () => ({

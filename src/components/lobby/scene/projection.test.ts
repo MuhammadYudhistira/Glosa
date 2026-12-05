@@ -9,6 +9,7 @@ import {
   type View,
   type Viewport,
   centerOn,
+  followView,
   clampView,
   SCREEN_OUT,
   halfExtents,
@@ -314,7 +315,7 @@ describe("resizeView", () => {
   })
 })
 
-describe("introView (spec 3H §4.1)", () => {
+describe("introView (spec 3H ï¿½4.1)", () => {
   it("ends at the room's first view and starts at the outside view", () => {
     for (const viewport of [DESKTOP, PHONE]) {
       expect(introView(1, viewport)).toEqual(startView(viewport))
@@ -336,5 +337,34 @@ describe("introView (spec 3H §4.1)", () => {
         (INTRO_VIEW.target[i] + start.target[i]) / 2
       )
     }
+  })
+})
+
+describe("followView (spec 3H tambahan Â§3.7)", () => {
+  const viewport = { width: 1000, height: 800 }
+  it("leaves the view alone while the point is in the middle 70%", () => {
+    const view = startView(viewport)
+    expect(followView(view, view.target, viewport, 1)).toBe(view)
+  })
+  it("brings a point outside back to the edge of the middle 70%", () => {
+    const view = startView(viewport)
+    const far: Point3 = [
+      view.target[0] + 20,
+      view.target[1],
+      view.target[2] - 20,
+    ]
+    const moved = followView(view, far, viewport, 1)
+    expect(project(far, moved, viewport).x).toBeCloseTo(85, 1)
+  })
+  it("moves only part of the way with k < 1", () => {
+    const view = startView(viewport)
+    const far: Point3 = [
+      view.target[0] + 20,
+      view.target[1],
+      view.target[2] - 20,
+    ]
+    const half = project(far, followView(view, far, viewport, 0.5), viewport).x
+    expect(half).toBeGreaterThan(85)
+    expect(half).toBeLessThan(project(far, view, viewport).x)
   })
 })

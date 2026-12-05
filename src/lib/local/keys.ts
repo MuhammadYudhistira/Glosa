@@ -15,3 +15,5 @@ export const ROOM_SEEN_KEY = "glosa:room-seen"
 export const PLACE_HINT_KEY = "glosa:place-hint-seen"
 /** Set once the intro from outside the library has played on this device (spec 3H §4.1); the version lets a new design play it again. */
 export const INTRO_SEEN_KEY = "glosa:intro-seen-v1"
+/** Set once the "Tekan W A S D untuk berjalan" line has been shown on this device (spec 3H tambahan §3.2). */
+export const DRIVE_HINT_KEY = "glosa:drive-hint-seen"

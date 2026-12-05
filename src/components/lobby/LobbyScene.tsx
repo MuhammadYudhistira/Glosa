@@ -48,6 +48,13 @@ export type LobbySceneHandle = {
   /** Ends the walk and the activity at once (a second tap). */
   skip: () => void
   /**
+   * Walks Anda along a floor direction at 0..1 of the speed; null stops
+   * (spec 3H tambahan §3). Ignored without a live 3D scene.
+   */
+  drive: (dir: Point2 | null, amount: number) => void
+  /** Where Anda stands (x, z); null without a live 3D scene. */
+  andaAt: () => Point2 | null
+  /**
    * The room plays what changed since the last visit (spec 3F §4A.2), once
    * it has faded in; nothing without a live 3D scene.
    */
@@ -261,6 +268,10 @@ export function LobbyScene({
       (live ? stageRef.current?.perform(id, how) : undefined) ??
       Promise.resolve(),
     skip: () => stageRef.current?.skip(),
+    drive: (dir, amount) => {
+      if (live) stageRef.current?.drive(dir, amount)
+    },
+    andaAt: () => (live ? (stageRef.current?.andaAt() ?? null) : null),
     playMoments: (from, changes) => {
       if (!live) return
       if (fading) waitingMoments.current = { from, changes }

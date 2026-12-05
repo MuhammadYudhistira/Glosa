@@ -11,6 +11,7 @@ import type { SessionUser } from "@/lib/session-types"
 import { stubWideScreen, unstubWideScreen } from "@/test/media"
 import { renderWithRouter } from "@/test/router"
 import { isPopupPath } from "./LobbyPopup"
+import { spotOf } from "./scene/layout"
 import { LobbyStage } from "./LobbyStage"
 import { type RoomSnapshot, readRoomSnapshot } from "./room-memory"
 
@@ -48,6 +49,8 @@ const handle = vi.hoisted(() => ({
   playMoments: vi.fn(),
   playIntro: vi.fn(() => Promise.resolve()),
   skipIntro: vi.fn(),
+  drive: vi.fn(),
+  andaAt: vi.fn((): [number, number] | null => null),
 }))
 vi.mock("./LobbyScene", async () => {
   const { useImperativeHandle } = await import("react")
@@ -205,6 +208,10 @@ describe("LobbyStage", () => {
     handle.playIntro.mockReset()
     handle.playIntro.mockImplementation(() => Promise.resolve())
     handle.skipIntro.mockReset()
+    handle.drive.mockReset()
+    handle.andaAt.mockReset()
+    handle.andaAt.mockReturnValue(null)
+    sessionStorage.clear()
     habit.status = "ready"
     habit.days = []
     habit.today = "2026-11-03"
@@ -1049,6 +1056,132 @@ describe("LobbyStage", () => {
       await goLive()
       expect(readRoomSnapshot()).toEqual({ ...now, stars: 2 })
       expect(handle.playMoments).not.toHaveBeenCalled()
+    })
+  })
+  describe("driving Anda (spec 3H tambahan §3)", () => {
+    const card = () => document.querySelector<HTMLElement>(".lobby-card")
+    const joystick = () => document.querySelector(".lobby-joystick")
+    const key = (type: "keyDown" | "keyUp", name: string) =>
+      act(async () => void fireEvent[type](window, { key: name }))
+    /** The live room at a quality, on a screen of the given pointer. */
+    async function seeRoom(o: {
+      fine: boolean
+      quality?: string
+      popup?: boolean
+    }) {
+      pointer.fine = o.fine
+      stubWideScreen(o.fine)
+      // Not the first visit: no intro, and the place hint is over.
+      localStorage.setItem("glosa:intro-seen-v1", "1")
+      const view = renderStage(o.popup ?? false)
+      await vi.waitFor(() => expect(scene.props).not.toBeNull())
+      await act(async () =>
+        scene.props!.onQualityChange!(o.quality ?? "tinggi")
+      )
+      await act(async () => scene.props!.onLiveChange!(true))
+      return view
+    }
+
+    it("D walks Anda; letting go beside the shelf shows its name card", async () => {
+      await seeRoom({ fine: true })
+      handle.andaAt.mockReturnValue([...spotOf("rak").stand])
+      await key("keyDown", "d")
+      const [dir, amount] = handle.drive.mock.calls.at(-1)!
+      expect(dir).not.toBeNull()
+      expect(amount).toBe(1)
+      expect(card()).toBeNull()
+      await key("keyUp", "d")
+      expect(handle.drive).toHaveBeenLastCalledWith(null, 0)
+      expect(card()).toHaveTextContent("Rak buku")
+    })
+
+    it("saves where Anda stopped for the session", async () => {
+      await seeRoom({ fine: true })
+      handle.andaAt.mockReturnValue([...spotOf("rak").stand])
+      await key("keyDown", "d")
+      await key("keyUp", "d")
+      expect(JSON.parse(sessionStorage.getItem("glosa:lobby-anda")!)).toEqual(
+        spotOf("rak").stand
+      )
+    })
+
+    it("shows no card when Anda stops away from every place", async () => {
+      await seeRoom({ fine: true })
+      handle.andaAt.mockReturnValue([0.5, 7.5])
+      await key("keyDown", "d")
+      await key("keyUp", "d")
+      expect(card()).toBeNull()
+    })
+
+    it("Enter opens the proximity card's page", async () => {
+      const { router } = await seeRoom({ fine: true })
+      handle.andaAt.mockReturnValue([...spotOf("rak").stand])
+      await key("keyDown", "d")
+      await key("keyUp", "d")
+      await key("keyDown", "Enter")
+      expect(router.state.location.pathname).toBe("/shelf")
+    })
+
+    it("moving again closes the proximity card", async () => {
+      await seeRoom({ fine: true })
+      handle.andaAt.mockReturnValue([...spotOf("rak").stand])
+      await key("keyDown", "d")
+      await key("keyUp", "d")
+      expect(card()).not.toBeNull()
+      await key("keyDown", "d")
+      expect(card()).toBeNull()
+    })
+
+    it("does not drive behind a popup", async () => {
+      await seeRoom({ fine: true, popup: true })
+      handle.drive.mockClear()
+      await key("keyDown", "d")
+      expect(handle.drive).not.toHaveBeenCalledWith(expect.anything(), 1)
+    })
+
+    it("shows the joystick only on a coarse pointer, live, with no popup", async () => {
+      await seeRoom({ fine: false })
+      expect(joystick()).not.toBeNull()
+      expect(joystick()).toHaveAttribute("aria-hidden", "true")
+      cleanup()
+      await seeRoom({ fine: true })
+      expect(joystick()).toBeNull()
+      cleanup()
+      await seeRoom({ fine: false, popup: true })
+      expect(joystick()).toBeNull()
+    })
+
+    it("has no joystick and no keys where the room is still", async () => {
+      await seeRoom({ fine: false, quality: "diam" })
+      expect(joystick()).toBeNull()
+      cleanup()
+      await seeRoom({ fine: true, quality: "diam" })
+      handle.drive.mockClear()
+      await key("keyDown", "d")
+      expect(handle.drive).not.toHaveBeenCalledWith(expect.anything(), 1)
+    })
+
+    it("a key while Anda is on the way to a place keeps its page from opening", async () => {
+      let finish = () => undefined as void
+      handle.perform.mockImplementation(
+        () => new Promise<void>((resolve) => (finish = resolve))
+      )
+      const { router } = await seeRoom({ fine: true })
+      await act(async () =>
+        scene.props!.onActivate!("rak", { keyboard: false })
+      )
+      await key("keyDown", "d")
+      await act(async () => finish())
+      expect(router.state.location.pathname).toBe("/lobby")
+    })
+
+    it("tells a mouse user about W A S D once the place hint has been seen", async () => {
+      localStorage.setItem("glosa:place-hint-seen", "1")
+      await seeRoom({ fine: true })
+      expect(screen.getByText("Tekan W A S D untuk berjalan")).toBeVisible()
+      await key("keyDown", "d")
+      expect(screen.queryByText("Tekan W A S D untuk berjalan")).toBeNull()
+      expect(localStorage.getItem("glosa:drive-hint-seen")).toBe("1")
     })
   })
 })

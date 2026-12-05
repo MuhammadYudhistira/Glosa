@@ -3,6 +3,7 @@ import {
   type ActivityId,
   HELD,
   STAND,
+  WALK_SPEED,
   breath,
   idleLook,
   poseAt,
@@ -17,6 +18,7 @@ import {
 } from "./layout"
 import { type Figure, type People, applyPose } from "./people"
 import { RUN_START, type Run, finishRun, stepRun } from "./run"
+import { TURN_SPEED, steerStep } from "./steer"
 import {
   type Box2,
   advance,
@@ -81,6 +83,9 @@ export function idle(figure: Figure, chestY: number, t: number, on: boolean) {
 
 const easeOut = (k: number) => 1 - Math.pow(1 - k, 3)
 
+/** How long Anda takes to stand up from a pose before walking (spec 3H tambahan §3.5). */
+const STAND_UP_SECONDS = 0.3
+
 /**
  * Whether Anda, turned `turn` about Y, holds the working hand (`arms[1]`,
  * on the figure's +X side) away from the camera, which always looks from
@@ -142,6 +147,16 @@ export type Motion = {
    * glances aside when standing idle; off, both stop.
    */
   setAmbient: (on: boolean) => void
+  /**
+   * Walks Anda along a floor direction (length 1) at `amount` (0..1) of the
+   * walking speed, until told `null` or 0 (spec 3H tambahan §3.4). Cancels a
+   * walk to a spot and an activity; from a pose, Anda stands up first.
+   */
+  drive: (dir: Point2 | null, amount: number) => void
+  /** Whether Anda is being driven. */
+  driving: () => boolean
+  /** Where Anda stands, on the floor (x, z). */
+  at: () => Point2
 }
 
 export type MotionHooks = {
@@ -172,6 +187,11 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
   let resolve: (() => void) | null = null
   /** Where the activity began (the walk's end) and which way Anda faced then; null when standing. */
   let actFrom: { at: Point2; turn: number } | null = null
+  /** The way Anda is driven (a floor direction and a share of the speed), or null. */
+  let driven: { dir: Point2; amount: number } | null = null
+  /** Standing up from the activity's pose before walking: seconds left, and which pose. */
+  let standUp = 0
+  let standFrom: ActivityId | null = null
 
   /** Turns Anda along leg `i` of the route, unless it has no length. */
   function face(i: number) {
@@ -261,11 +281,44 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
     }
   }
 
+  /** Rises from the activity's pose, then walks along the driven way (spec 3H tambahan §3.4). */
+  function driveStep(t: number, dt: number) {
+    if (!driven) return
+    if (standUp > 0) {
+      standUp = Math.max(0, standUp - dt)
+      if (standFrom) {
+        applyPose(figure, poseAt(standFrom, standUp / STAND_UP_SECONDS))
+      }
+      return
+    }
+    const { dir, amount } = driven
+    const at: Point2 = [root.position.x, root.position.z]
+    const next = steerStep(
+      at,
+      dir,
+      WALK_SPEED * amount * dt,
+      WALK_BOUNDS,
+      blockers(),
+      ANDA_RADIUS
+    )
+    root.position.set(next[0], 0, next[1])
+    // Turn toward the way of travel, the short way round, at a limited rate.
+    const target = Math.atan2(dir[0], dir[1])
+    const turn = target - root.rotation.y
+    const short = Math.atan2(Math.sin(turn), Math.cos(turn))
+    const most = TURN_SPEED * dt
+    root.rotation.y += Math.max(-most, Math.min(most, short))
+    root.scale.x = 1
+    const moved = next[0] !== at[0] || next[1] !== at[1]
+    gait(figure, moved ? t * CADENCE : null)
+  }
+
   function update(t: number, dt: number) {
     walk(t, dt)
     play(dt)
-    // Breathing and glancing: only standing idle, never on the way or in a pose.
-    const still = route.length === 0 && actFrom === null
+    driveStep(t, dt)
+    // Breathing and glancing: only standing idle, never on the way, driven or in a pose.
+    const still = route.length === 0 && actFrom === null && driven === null
     const running = run !== null && run.phase !== "done"
     idle(figure, chestY, t, ambient && still && !running)
   }
@@ -279,7 +332,47 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
     applyPose(figure, STAND)
   }
 
+  function drive(dir: Point2 | null, amount: number) {
+    if (dir === null || !(amount > 0)) {
+      if (driven === null) return
+      driven = null
+      standUp = 0
+      standFrom = null
+      gait(figure, null)
+      return
+    }
+    const starting = driven === null
+    driven = { dir, amount: Math.min(1, amount) }
+    if (!starting) return
+    // The walk to a spot is cancelled; so is the activity under way.
+    route = []
+    if (run !== null && run.phase !== "done") {
+      run = finishRun()
+      // In the pose at once, so Anda stands up from it.
+      if (actFrom) act(1)
+      dropProp()
+      settle()
+    }
+    if (actFrom && activity) {
+      standFrom = activity
+      standUp = STAND_UP_SECONDS
+      // Back where the walk ended; the pose then eases to standing in update.
+      rest()
+      applyPose(figure, poseAt(activity, 1))
+    } else {
+      gait(figure, null)
+    }
+  }
+
   function walkTo([x, z]: Point2, instant: boolean) {
+    // Already standing there: the page's walk to where driving stopped.
+    if (
+      route.length === 0 &&
+      actFrom === null &&
+      Math.hypot(root.position.x - x, root.position.z - z) < 0.01
+    ) {
+      return
+    }
     // Already there, in the activity's pose: the page's walk to the
     // hotspot can come after an activity done at once.
     if (
@@ -393,6 +486,9 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
     skip,
     rest,
     acting: () => run !== null && run.phase !== "done",
+    drive,
+    driving: () => driven !== null,
+    at: () => [root.position.x, root.position.z],
     setAmbient(on) {
       ambient = on
       // Off at once: the loop may stop before the next update.

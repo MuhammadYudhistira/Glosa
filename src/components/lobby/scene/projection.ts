@@ -262,3 +262,25 @@ export function isInView(
   const { x, y } = project(point, view, viewport)
   return x >= 8 && x <= 92 && y >= 12 && y <= 92
 }
+
+const FOLLOW_EDGE = 15 // percent: the middle 70% of the scene
+
+/** The view moved `k` of the way to bring `point` back inside the middle 70% (spec 3H tambahan §3.7). Not clamped yet. */
+export function followView(
+  view: View,
+  point: Point3,
+  viewport: Viewport,
+  k: number
+): View {
+  const { x, y } = project(point, view, viewport)
+  const clampedX = Math.min(100 - FOLLOW_EDGE, Math.max(FOLLOW_EDGE, x))
+  const clampedY = Math.min(100 - FOLLOW_EDGE, Math.max(FOLLOW_EDGE, y))
+  if (clampedX === x && clampedY === y) return view
+  // panBy moves the view by a share of the screen; screen y grows downward.
+  return panBy(
+    view,
+    ((x - clampedX) / 100) * k,
+    (-(y - clampedY) / 100) * k,
+    viewport
+  )
+}

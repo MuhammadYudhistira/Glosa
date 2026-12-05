@@ -169,6 +169,8 @@ describe("LobbyScene", () => {
     expect(() => ref.current?.playMoments(MOMENT_FROM, ["fire"])).not.toThrow()
     await expect(ref.current?.playIntro()).resolves.toBeUndefined()
     expect(() => ref.current?.skipIntro()).not.toThrow()
+    expect(() => ref.current?.drive([1, 0], 1)).not.toThrow()
+    expect(ref.current?.andaAt()).toBeNull()
   })
 
   it("tells which quality it settled on", async () => {
@@ -220,6 +222,8 @@ describe("LobbyScene", () => {
         playMoments: vi.fn(),
         playIntro: vi.fn(() => Promise.resolve()),
         skipIntro: vi.fn(),
+        drive: vi.fn(),
+        andaAt: vi.fn((): [number, number] => [1, 2]),
         dispose: vi.fn(),
       }
       act(() => {
@@ -258,6 +262,13 @@ describe("LobbyScene", () => {
       expect(stage.perform).toHaveBeenCalledWith("rak", { instant: true })
       ref.current?.skip()
       expect(stage.skip).toHaveBeenCalledTimes(1)
+    })
+
+    it("hands driving and Anda's place to the live stage", async () => {
+      const { stage, ref } = await goLive()
+      ref.current?.drive([1, 0], 0.5)
+      expect(stage.drive).toHaveBeenCalledWith([1, 0], 0.5)
+      expect(ref.current?.andaAt()).toEqual([1, 2])
     })
 
     it("hands the intro and its skip to the live stage", async () => {
@@ -444,6 +455,8 @@ describe("LobbyScene", () => {
           playMoments: vi.fn(),
           playIntro: vi.fn(() => Promise.resolve()),
           skipIntro: vi.fn(),
+          drive: vi.fn(),
+          andaAt: vi.fn((): [number, number] => [1, 2]),
           dispose: vi.fn(),
           pick: vi.fn(() => null),
           setHighlight: vi.fn(),
@@ -641,6 +654,8 @@ describe("LobbyScene", () => {
           playMoments: vi.fn(),
           playIntro: vi.fn(() => Promise.resolve()),
           skipIntro: vi.fn(),
+          drive: vi.fn(),
+          andaAt: vi.fn((): [number, number] => [1, 2]),
           dispose: vi.fn(),
         })
       })
@@ -806,6 +821,8 @@ describe("LobbyScene", () => {
             playMoments: vi.fn(),
             playIntro: vi.fn(() => Promise.resolve()),
             skipIntro: vi.fn(),
+            drive: vi.fn(),
+            andaAt: vi.fn((): [number, number] => [1, 2]),
             dispose: vi.fn(),
           })
           canvas.props?.onView(startView(viewport), viewport)

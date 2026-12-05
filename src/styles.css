@@ -1515,6 +1515,39 @@
     padding: 0.65rem 0.8rem;
     box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
   }
+  /* Phones: the card steps right of the joystick (spec 3H tambahan §3.3). The
+     wide-screen rule below puts it back in the middle. */
+  @media (pointer: coarse) {
+    .lobby-card {
+      inset-inline-start: calc(0.75rem + 88px + 0.5rem);
+    }
+  }
+  /* The thumb stick (spec 3H tambahan §3.3): lower left of the scene, above the sheet. */
+  .lobby-joystick {
+    position: absolute;
+    left: 0.75rem;
+    bottom: calc(var(--lobby-sheet-h, 0px) + 0.75rem);
+    z-index: 12;
+    width: 88px;
+    height: 88px;
+    border-radius: 9999px;
+    background: color-mix(in oklab, var(--color-panel) 55%, transparent);
+    border: 1px solid var(--border);
+    touch-action: none;
+    user-select: none;
+  }
+  .lobby-joystick-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 40px;
+    height: 40px;
+    margin: -20px 0 0 -20px;
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.45);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
+    pointer-events: none;
+  }
   /* The one-time line about names (spec 3G §3.4), where the card will be. */
   .lobby-hint {
     position: absolute;

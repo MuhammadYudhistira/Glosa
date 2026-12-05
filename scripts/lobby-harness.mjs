@@ -3,7 +3,8 @@
 //   node scripts/lobby-harness.mjs shot <file> [all | query]   1440 × 900 screenshot (PNG);
 //                                 `all` is the same as `mode=still`;
 //                                 `phone` in the query takes it at 390 × 844;
-//                                 `mode=normal` in it draws the moving room
+//                                 `mode=normal` in it draws the moving room;
+//                                 `drive=<x>,<y>,<seconds>` drives Anda that long (screen direction)
 //   node scripts/lobby-harness.mjs moods [dir]   day, dusk and night, desktop and phone (PNG)
 //   node scripts/lobby-harness.mjs acts [dir]    Anda in each hotspot's activity pose,
 //                                 standing idle and mid-stride; day and night (PNG)
@@ -43,6 +44,8 @@ async function render(viewport, query = "mode=still") {
     if (errors.length > 0) throw new Error(errors.join("\n"))
     const books = await page.evaluate(() => document.body.dataset.books)
     console.log(`books on the shelves: ${books}`)
+    const driven = await page.evaluate(() => document.body.dataset.andaAt)
+    if (driven) console.log(`Anda stopped at (x, z): ${driven}`)
     return await page.screenshot({ timeout: 300_000 })
   } finally {
     await browser.close()

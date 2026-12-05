@@ -47,6 +47,7 @@ import {
   type Viewport,
   baseHalfHeight,
   clampView,
+  followView,
   introView,
   resizeView,
   startView,
@@ -114,6 +115,14 @@ export type Stage = {
   perform: (id: HotspotId, how?: { instant?: boolean }) => Promise<void>
   /** Ends the walk and the activity at once (a second tap); perform's promise resolves. */
   skip: () => void
+  /**
+   * Walks Anda along a floor direction at `amount` (0..1) of the speed, the
+   * camera following (spec 3H tambahan §3); `null` stops. Nothing where the
+   * room does not move ("diam", a still image, the test mode).
+   */
+  drive: (dir: Point2 | null, amount: number) => void
+  /** Where Anda stands (x, z). */
+  andaAt: () => Point2
   /** The place under a point of the scene, in CSS pixels from its top left (spec 3G §4); null where there is none. */
   pick: (x: number, y: number) => HotspotId | null
   /** Brightens one place's floor ring (null: none); the dim rings of every place are always drawn. A change asks for one frame (R1). */
@@ -518,6 +527,7 @@ function buildStage(
     // mid-activity, nor the light mid-blend.
     if (next === "diam") {
       endIntro()
+      motion.drive(null, 0)
       motion.finishWalk()
       motion.skip()
       finishBlend()
@@ -579,9 +589,10 @@ function buildStage(
       gliding = false
       controls.update()
     }
+    if (motion.driving()) followAnda(dt)
     measure(now)
     lastActivity = {
-      walking: motion.walking(),
+      walking: motion.walking() || motion.driving(),
       panning: gliding,
       blending: blend < 1,
       measuring,
@@ -596,6 +607,21 @@ function buildStage(
       ambient: ambientOn(),
     }
     return moving(lastActivity)
+  }
+
+  /** While Anda is driven the camera pans to keep them in the middle 70% (spec 3H tambahan §3.7). */
+  function followAnda(dt: number) {
+    if (intro) return
+    const [x, z] = motion.at()
+    const next = clampView(
+      followView(view, [x, 1, z], viewport, 1 - Math.exp(-6 * dt)),
+      viewport
+    )
+    if (viewMoved(view, next)) {
+      view = next
+      frameCamera()
+      options.onView(view, viewport)
+    }
   }
 
   /** The shell's opacity and the roof's lift, with the lights that go with them. */
@@ -808,6 +834,14 @@ function buildStage(
     skip() {
       motion.skip()
       requestRender()
+    },
+    drive(dir, amount) {
+      if (!animates()) return
+      motion.drive(dir, amount)
+      requestRender()
+    },
+    andaAt() {
+      return motion.at()
     },
     pick(x, y) {
       return pickAt({ x, y }, view, viewport, PICK_VOLUMES)
