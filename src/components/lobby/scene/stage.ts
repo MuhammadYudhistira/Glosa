@@ -476,8 +476,11 @@ function buildStage(
   } | null = null
   /** The ambient motion (spec 3H §5.4): the high tier of the moving room, not behind a popup. */
   const ambientOn = () => mode === "normal" && quality === "tinggi" && !paused
-  atmosphere.setOn(ambientOn())
-  starMap.setAmbient(ambientOn())
+  const applyAmbient = () => {
+    atmosphere.setOn(ambientOn())
+    starMap.setAmbient(ambientOn())
+  }
+  applyAmbient()
   // The animation's own time: it moves only while frames run, so nothing
   // jumps after a pause, a hidden tab or an idle spell.
   let clock = performance.now() / 1000
@@ -499,8 +502,7 @@ function buildStage(
     // low tier keeps the fire's and the chandelier's (at most two, spec 3H §5.3).
     key.castShadow = fancy && next === "tinggi"
     outsideLights.setTier(next)
-    atmosphere.setOn(ambientOn())
-    starMap.setAmbient(ambientOn())
+    applyAmbient()
     // The loop stops at "diam": "Anda" must not stay frozen mid-walk or
     // mid-activity, nor the light mid-blend.
     if (next === "diam") {
@@ -824,7 +826,7 @@ function buildStage(
     setPaused(next) {
       if (next === paused) return
       paused = next
-      atmosphere.setOn(ambientOn())
+      applyAmbient()
       // The intro is not played behind a popup.
       if (next) endIntro()
       // The time spent paused does not count (the loop stopped), and the
