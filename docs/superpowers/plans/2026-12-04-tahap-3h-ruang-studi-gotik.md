@@ -9,12 +9,12 @@
 - **Logika murni** (Task 4): peta bintang dan linimasa animasi masuk.
 - **Pergantian adegan** (Task 5): data ruangan baru, 4 hotspot, dan API stage baru. Ruangan masih berupa kerangka.
 - **Isi visual** (Task 6–7): ruangan, bangunan luar, dan suasana diporting dari mockup yang disetujui. **Task 8 adalah titik cek pemilik.**
-- **Penyambungan** (Task 9–11): isi bertanda dan momen, animasi masuk di React, kegiatan Anda.
+- **Penyambungan** (Task 9–11b): isi bertanda dan momen, animasi masuk di React, tokoh Anda dewasa dan kegiatannya, kontrol tokoh (WASD, joystick).
 - **Penutup** (Task 12–13): gambar diam, kinerja, pembersihan, dan E2E.
 
 **Tech Stack:** React 19, TanStack Router/Start, three.js 0.160 (`three/addons`), Vitest (jsdom), Playwright, Tailwind 4.
 
-**Spec:** [`docs/superpowers/specs/2026-12-04-tahap-3h-ruang-studi-gotik-design.md`](../specs/2026-12-04-tahap-3h-ruang-studi-gotik-design.md)
+**Spec:** [`docs/superpowers/specs/2026-12-04-tahap-3h-ruang-studi-gotik-design.md`](../specs/2026-12-04-tahap-3h-ruang-studi-gotik-design.md), ditambah [`2026-12-05-tahap-3h-tokoh-dewasa-dan-kontrol-design.md`](../specs/2026-12-05-tahap-3h-tokoh-dewasa-dan-kontrol-design.md) (Task 11, 11b, 13)
 **Rujukan visual (sumber kebenaran untuk bentuk, warna, dan posisi):** [`docs/superpowers/specs/mockups/ruang-studi-gotik.html`](../specs/mockups/ruang-studi-gotik.html)
 
 ## Global Constraints
@@ -63,7 +63,8 @@
 | `scene/frame-loop.ts` | Batas 30 fps untuk gerak suasana | 7 |
 | `scene/shelf-books.ts`, `scene/gallery.ts` (baru), `scene/star-map.ts` (baru) | Isi bertanda | 9 |
 | `LobbyScene.tsx`, `LobbyStage.tsx`, `IntroSkip.tsx` (baru) | Animasi masuk di React | 10 |
-| `activities.ts`, `motion.ts`, `people.ts` | 4 kegiatan, jalan di lantai bawah | 11 |
+| `activities.ts`, `motion.ts`, `people.ts` | Tokoh dewasa, 4 kegiatan, jalan di lantai bawah | 11 |
+| `scene/steer.ts` (baru), `use-drive-keys.ts`, `use-drive.ts`, `Joystick.tsx` (baru) | Kontrol tokoh: WASD, joystick, kartu dari kedekatan | 11b |
 | `scripts/lobby-harness*`, `src/assets/lobby/still/*` | Harness dan gambar diam | 5, 7, 12 |
 | `e2e/*.spec.ts` | E2E | 13 |
 
@@ -1895,20 +1896,83 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ---
 
-### Task 11: Anda di ruang studi: jalan di lantai bawah, 4 kegiatan
+### Task 11: Tokoh Anda dewasa, jalan di lantai bawah, 4 kegiatan
+
+> Direvisi 2026-12-05 (spec tambahan `2026-12-05-tahap-3h-tokoh-dewasa-dan-kontrol-design.md` §2).
 
 **Files:**
+- Modify: `src/components/lobby/scene/people.ts`; Create: `src/components/lobby/scene/people.test.ts`
 - Modify: `src/components/lobby/scene/activities.ts`, `activities.test.ts`
 - Modify: `src/components/lobby/scene/motion.ts`, `motion.test.ts`
 - Modify: `src/components/lobby/scene/stage.ts`
 - Modify: `src/components/lobby/scene/walk.test.ts` (rute di ruangan baru)
-- Modify: `scripts/lobby-harness.mjs` (`acts` untuk 4 kegiatan)
+- Modify: `scripts/lobby-harness.mjs` (`acts` untuk 4 kegiatan, plus `idle` dan `walk`)
 
 **Interfaces:**
-- Consumes: `StarMap.flash()` (Task 9).
-- Produces: `ActivityId = "ambil-buku" | "duduk-baca" | "menulis" | "menengadah"`; `ACTIVITY_OF["peta-bintang"] = "menengadah"`.
+- Consumes: `StarMap.flash()` (Task 9); `ambientOn` di `stage.ts` (Task 7).
+- Produces (`activities.ts`):
+  - `ActivityId = "ambil-buku" | "duduk-baca" | "menulis" | "menengadah"`; `ACTIVITY_OF["peta-bintang"] = "menengadah"`.
+  - `Pose` mendapat `elbows: readonly [number, number]` (positif = lengan bawah menekuk ke depan). `STAND.elbows = [0.15, 0.15]`.
+  - `export const BREATH_SECONDS = 4`, `export const BREATH_LIFT = 0.01` (meter).
+  - `export function idleLook(t: number): number` — putaran kepala (rad, sumbu Y) saat diam: 0 kecuali di jendela 1,2 detik tiap 8 detik, bergantian kiri/kanan, puncak ±0,35, naik-turun halus.
+- Produces (`people.ts`):
+  - `export const FIGURE_HEIGHT = 1.7`.
+  - `Figure` mendapat `elbows: Array<THREE.Group>` (sendi siku, anak dari `arms[i]`) dan `chest: THREE.Group` (bagian badan yang naik-turun saat bernapas). `hand` kini di ujung `elbows[1]`.
+- Produces (`motion.ts`): `Motion.setAmbient(on: boolean)` — saat on dan Anda berdiri diam (tanpa rute, tanpa kegiatan berjalan, tanpa pose kegiatan), `update` menerapkan napas dan `idleLook`; saat off keduanya 0.
 
 - [ ] **Step 1: Tes yang gagal**
+
+```ts
+// people.test.ts (baru)
+import * as THREE from "three"
+import { beforeAll, describe, expect, it } from "vitest"
+import { stubCanvas } from "@/test/canvas"
+import { createKit } from "./kit"
+import { FIGURE_HEIGHT, buildPeople } from "./people"
+
+describe("Anda, an adult in proportion (spec 3H tambahan §2.1)", () => {
+  beforeAll(() => stubCanvas())
+  const build = () => buildPeople(createKit(new THREE.Scene()), [4, 4])
+
+  it("stands about 1.70 m tall", () => {
+    const { anda, ring, held } = build()
+    ring.visible = false
+    for (const thing of Object.values(held)) thing.visible = false
+    const box = new THREE.Box3().setFromObject(anda.root, true)
+    expect(box.max.y - box.min.y).toBeGreaterThan(FIGURE_HEIGHT - 0.06)
+    expect(box.max.y - box.min.y).toBeLessThan(FIGURE_HEIGHT + 0.06)
+  })
+
+  it("has a head about a seventh of the height", () => {
+    const { anda } = build()
+    const head = new THREE.Box3().setFromObject(anda.head, true)
+    const ratio = (head.max.y - head.min.y) / FIGURE_HEIGHT
+    expect(ratio).toBeGreaterThan(0.12)
+    expect(ratio).toBeLessThan(0.17)
+  })
+
+  it("bends at the elbows and holds things in the working hand", () => {
+    const { anda } = build()
+    expect(anda.elbows).toHaveLength(2)
+    expect(anda.elbows[1].children).toContain(anda.hand)
+  })
+
+  it("is made of at most 40 meshes (ring and held things aside)", () => {
+    const { anda, ring, held } = build()
+    const skip = new Set<THREE.Object3D>([ring, ...Object.values(held)])
+    let meshes = 0
+    const count = (o: THREE.Object3D) => {
+      if (skip.has(o)) return
+      if ((o as THREE.Mesh).isMesh) meshes++
+      o.children.forEach(count)
+    }
+    count(anda.root)
+    expect(meshes).toBeLessThanOrEqual(40)
+  })
+})
+```
+
+Catatan: `Box3.setFromObject(obj, true)` menghitung objek yang `visible = false` juga; bila begitu, ganti dengan traversal yang melewati objek tersembunyi. Pakai pola `stubCanvas`/`createKit` yang sama dengan `room.test.ts`.
 
 ```ts
 // activities.test.ts (additions)
@@ -1921,27 +1985,92 @@ it("looks up at the star map from the foot of the stairs (spec 3H §3.8)", () =>
 it("has an activity for each of the four places and no other", () => {
   expect(Object.keys(ACTIVITY_OF).sort()).toEqual(["katalog", "meja-baca", "peta-bintang", "rak"])
 })
+it("gives every pose two elbows, and blends them", () => {
+  for (const pose of Object.values(POSES)) expect(pose.elbows).toHaveLength(2)
+  const half = poseAt("menulis", 0.5)
+  expect(half.elbows[1]).toBeGreaterThan(Math.min(STAND.elbows[1], POSES.menulis.elbows[1]) - 1e-9)
+  expect(half.elbows[1]).toBeLessThan(Math.max(STAND.elbows[1], POSES.menulis.elbows[1]) + 1e-9)
+})
+describe("idleLook", () => {
+  it("keeps the head still most of the time", () => {
+    expect(idleLook(3)).toBe(0)
+    expect(idleLook(11)).toBe(0)
+  })
+  it("turns at most 0.35 rad, one side then the other", () => {
+    let left = 0
+    let right = 0
+    for (let t = 0; t < 16; t += 0.05) {
+      const a = idleLook(t)
+      expect(Math.abs(a)).toBeLessThanOrEqual(0.35 + 1e-9)
+      left = Math.min(left, a)
+      right = Math.max(right, a)
+    }
+    expect(left).toBeLessThan(-0.3)
+    expect(right).toBeGreaterThan(0.3)
+  })
+})
 ```
-
-`head` adalah nama field putaran kepala di `Pose`; cek di `activities.ts` dan pakai nama sebenarnya.
 
 `walk.test.ts`:
 - `findPath` dari `ANDA_START` ke setiap `stand` berhasil, dan panjangnya ≤ 9 m;
 - tidak ada titik jalur di dalam footprint tangga.
 
-`motion.test.ts`: kegiatan `peta-bintang` memanggil `onActivity("peta-bintang")`. Hook ini ditambahkan di Step 3 untuk memicu `flash`.
+`motion.test.ts`:
+- kegiatan `peta-bintang` memanggil `onActivity("peta-bintang")` (hook ditambahkan di Step 3 untuk memicu `flash`);
+- `setAmbient(true)` lalu `update(1, 0.1)` saat diam menggeser `figure.chest.position.y` dari nilai awalnya; `setAmbient(false)` lalu `update(2, 0.1)` mengembalikannya dan `figure.head.rotation.y === 0`;
+- selama berjalan (`walkTo` lalu `update`) napas tidak diterapkan (`chest.position.y` sama dengan nilai awal).
 
 - [ ] **Step 2: Jalankan, pastikan gagal**
 
-Run: `npx vitest run src/components/lobby/scene/activities.test.ts src/components/lobby/scene/walk.test.ts src/components/lobby/scene/motion.test.ts`
+Run: `npx vitest run src/components/lobby/scene/people.test.ts src/components/lobby/scene/activities.test.ts src/components/lobby/scene/walk.test.ts src/components/lobby/scene/motion.test.ts`
 Expected: FAIL.
 
 - [ ] **Step 3: Implementasi**
 
-- **`activities.ts`:** tambahkan pose `menengadah`: berdiri, `head` miring ke belakang (≈ −0,5 rad), satu lengan sedikit terangkat menunjuk. Isi field yang sama dengan `STAND` dengan nilai-nilai itu. `HELD.menengadah` tidak ada.
-- **`motion.ts`:** `createMotion(people, hooks?: { onActivity?: (id: HotspotId) => void })` memanggil `onActivity` saat fase `act` dimulai. `perform` meneruskan `id`; bila tanda tangannya kini hanya menerima `ActivityId`, tambahkan parameter `id`.
-- **`stage.ts`:** `createMotion(people, { onActivity: (id) => { if (id === "peta-bintang") starMap.flash() } })`.
-- **Harness `acts`:** 4 pose saja.
+- **`people.ts`:** tulis ulang `anda()` sesuai spec tambahan §2.1:
+  - tinggi `FIGURE_HEIGHT`; kepala ±1/7 tinggi (bola sedikit lonjong, ±0,24 m tinggi); leher;
+  - `chest` (dada lebih lebar dari pinggang) di dalam `torso`; panggul;
+  - lengan: `arms[i]` (bahu) → lengan atas → `elbows[i]` → lengan bawah → tangan (blok kecil membulat); `hand` di ujung `elbows[1]`;
+  - kaki: `hip` → paha → `knee` → betis → sepatu (struktur `legs` tetap);
+  - rambut bervolume pendek–sedang (beberapa bola/kapsul pipih menutup ubun-ubun dan belakang kepala);
+  - kardigan panjang sampai paha (warna hangat, mis. `#b5654a`), kaus berkerah terang di dalamnya, celana gelap;
+  - wajah: mata dan alis saja, `cast: false`.
+  - `HIP_Y` disesuaikan dengan kaki baru. `applyPose` juga mengatur `elbows[i].rotation.x = -pose.elbows[i]`; `figure.hand.rotation.x` tetap menjaga benda tegak (ikutkan siku).
+  - Penampilan netral. ≤ 40 mesh.
+- **`activities.ts`:**
+  - `Pose.elbows`, `STAND.elbows = [0.15, 0.15]`, dan `elbows` di setiap `POSES` (duduk-baca ±1,2 kedua tangan memegang buku; ambil-buku ±0,2 lengan yang menjangkau; menulis kanan ±1,3, kiri ±0,9; menengadah kanan ±0,4).
+  - Pose `menengadah`: berdiri, `head` ≈ −0,5, satu lengan sedikit terangkat menunjuk (`arms[1]` ±1,4). `HELD.menengadah` tidak ada.
+  - `drop` pose duduk disesuaikan dengan kaki baru supaya duduk tepat di kursi baca dan kursi meja tulis (cek di harness).
+  - `poseAt` mencampur `elbows` seperti field lain.
+  - `BREATH_SECONDS`, `BREATH_LIFT`, `idleLook`:
+
+```ts
+/** Breathing while standing idle: the chest rises this much, once every BREATH_SECONDS (spec 3H tambahan §2.2). */
+export const BREATH_SECONDS = 4
+export const BREATH_LIFT = 0.01
+
+const LOOK_PERIOD = 8
+const LOOK_SECONDS = 1.2
+const LOOK_ANGLE = 0.35
+
+/** The head's turn about Y while idle: still, except a glance aside every 8 s, alternating sides. */
+export function idleLook(t: number): number {
+  const cycle = Math.floor(t / LOOK_PERIOD)
+  const k = (t - cycle * LOOK_PERIOD) / LOOK_SECONDS
+  if (k <= 0 || k >= 1) return 0
+  const side = cycle % 2 === 0 ? 1 : -1
+  return side * LOOK_ANGLE * Math.sin(Math.PI * k) ** 2
+}
+```
+
+- **`motion.ts`:**
+  - `createMotion(people, hooks?: { onActivity?: (id: HotspotId) => void })` memanggil `onActivity` saat fase `act` dimulai. `perform` meneruskan `id`; bila tanda tangannya kini hanya menerima `ActivityId`, tambahkan parameter `id`.
+  - `setAmbient(on)`. Di `update`, setelah jalan dan kegiatan: bila `on`, tanpa rute, tanpa `run` aktif, dan `actFrom === null` → `chest.position.y = base + BREATH_LIFT * (0.5 - 0.5 * Math.cos((2 * Math.PI * t) / BREATH_SECONDS))` dan `head.rotation.y = idleLook(t)`; selain itu `chest.position.y = base` dan `head.rotation.y = 0`.
+  - Ayunan jalan (`stride`) ikut menekuk siku sedikit (±0,25 di ayunan ke belakang); ayunan lengan tetap berlawanan dengan kaki.
+- **`stage.ts`:**
+  - `createMotion(people, { onActivity: (id) => { if (id === "peta-bintang") starMap.flash() } })`.
+  - Panggil `motion.setAmbient(ambientOn)` di tempat yang sama dengan `atmosphere.setOn(...)` (reduced-motion sudah membuat kualitas `diam`, jadi `ambientOn` false di sana).
+- **Harness:** `acts` membuat 4 PNG (satu per kegiatan); tambah `idle` (diam, napas di puncak) dan `walk` (tengah langkah).
 
 - [ ] **Step 4: Jalankan tes, typecheck**
 
@@ -1950,14 +2079,456 @@ Expected: PASS.
 
 - [ ] **Step 5: Harness**
 
-Run: `node scripts/lobby-harness.mjs acts <scratchpad>/3h-acts`
-Expected: 4 PNG. Anda di tangga geser rak, di kursi baca, di meja tulis, dan di kaki tangga menengadah.
+Run: `node scripts/lobby-harness.mjs acts <scratchpad>/3h-acts` (siang dan malam)
+Expected: PNG untuk 4 kegiatan, diam, dan berjalan. Anda dewasa (tinggi ±1,70 m) berdiri di tangga geser rak, duduk tepat di kursi baca (tidak tenggelam atau melayang), duduk menulis di meja tulis, dan menengadah di kaki tangga. Lengan berayun berlawanan dengan kaki saat berjalan. Sertakan path absolut tiap PNG di laporan.
 
 - [ ] **Step 6: Commit**
 
 ```bash
 git add -A src/components/lobby/scene scripts
-git commit -m "feat(3h): Anda berjalan di lantai bawah dengan 4 kegiatan; bintang menyala saat menengadah
+git commit -m "feat(3h): Anda dewasa berjalan di lantai bawah dengan 4 kegiatan; bintang menyala saat menengadah
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 11b: Kontrol tokoh: WASD, joystick, kartu nama dari kedekatan
+
+> Baru 2026-12-05 (spec tambahan §3, §4).
+
+**Files:**
+- Create: `src/components/lobby/scene/steer.ts`, `steer.test.ts`
+- Modify: `src/components/lobby/scene/projection.ts`, `projection.test.ts` (`followView`)
+- Modify: `src/components/lobby/scene/motion.ts`, `motion.test.ts` (`drive`)
+- Modify: `src/components/lobby/scene/stage.ts`, `src/components/lobby/LobbyCanvas.tsx`, `src/components/lobby/LobbyScene.tsx` (teruskan `drive`, `andaAt`)
+- Create: `src/components/lobby/use-drive-keys.ts`, `use-drive-keys.test.ts`
+- Create: `src/components/lobby/Joystick.tsx`, `Joystick.test.tsx`
+- Create: `src/components/lobby/use-drive.ts`, `use-drive.test.ts`
+- Modify: `src/components/lobby/place-hint.ts`, `place-hint.test.ts`, `src/components/lobby/PlaceHint.tsx`, `src/lib/local/keys.ts` (petunjuk WASD)
+- Modify: `src/components/lobby/LobbyStage.tsx`, `LobbyStage.test.tsx`
+- Modify: `src/styles.css` (joystick; jarak kiri kartu di HP)
+
+**Interfaces:**
+- Consumes: `walkable`, `Box2` (`walk.ts`); `WALK_BOUNDS`, `walkBlockers`, `ANDA_RADIUS`, `HOTSPOT_SPOTS`/`spotOf` (`layout.ts`); `WALK_SPEED` (`activities.ts`); `project`, `panBy`, `clampView`, `SCREEN_RIGHT` (`projection.ts`); `Motion` (Task 11); status intro yang sedang diputar di `LobbyStage` (Task 10: state yang menampilkan `IntroSkip`).
+- Produces (`steer.ts`):
+
+```ts
+export const NEAR_PLACE_M = 0.9
+/** Turn speed toward the way of travel, radians per second (spec 3H tambahan §3.4). */
+export const TURN_SPEED = 2 * Math.PI
+/** A screen direction (x right, y up) as a floor direction (x, z), same length. */
+export function screenToFloor(screen: Point2): Point2
+/** One step of a steered walk: full step, else x alone, else z alone, else stay. */
+export function steerStep(at: Point2, dir: Point2, distance: number, bounds: Box2, blocked: ReadonlyArray<Box2>, radius: number): Point2
+/** The place whose stand point is nearest `at`, within `max` metres; null when none. */
+export function nearestPlace(at: Point2, max?: number): HotspotId | null
+```
+
+- Produces (`projection.ts`): `export function followView(view: View, point: Point3, viewport: Viewport, k: number): View` — bila `project(point)` di luar 70% tengah (x dan y di luar 15..85 %), geser view sejauh `k` (0..1) dari jarak yang diperlukan supaya titik kembali ke tepi area itu; selain itu `view` yang sama (referensi sama). Belum di-clamp.
+- Produces (`motion.ts`): `Motion.drive(dir: Point2 | null, amount: number): void` (arah lantai, panjang 1; `amount` 0..1); `Motion.driving(): boolean`; `Motion.at(): Point2`.
+- Produces (`Stage`, `LobbySceneHandle`): `drive(dir: Point2 | null, amount: number): void` dan `andaAt(): Point2 | null` (null bila stage belum ada).
+- Produces (React):
+  - `use-drive-keys.ts`: `export function driveVector(keys: ReadonlySet<string>): Point2 | null` (arah layar, panjang 1) dan `export function useDriveKeys(o: { enabled: boolean; onChange: (screen: Point2 | null) => void }): void`.
+  - `Joystick.tsx`: `export function joystickVector(dx: number, dy: number, radius: number): { dir: Point2; amount: number } | null` dan `export function Joystick(p: { onChange: (screen: Point2 | null, amount: number) => void }): JSX.Element`.
+  - `use-drive.ts`: `export function useDrive(o: { scene: RefObject<LobbySceneHandle | null>; enabled: boolean; onStart: () => void; onStop: (at: Point2) => void }): (screen: Point2 | null, amount: number) => void`.
+  - `place-hint.ts`: `export function useDriveHint(o: { fine: boolean; placeHintDone: boolean; live: boolean; popup: boolean }): { shown: boolean; end: () => void }`; kunci `DRIVE_HINT_KEY = "glosa:drive-hint-seen"` di `src/lib/local/keys.ts`.
+
+- [ ] **Step 1: Tes yang gagal (logika murni)**
+
+```ts
+// steer.test.ts
+import { describe, expect, it } from "vitest"
+import { ANDA_RADIUS, WALK_BOUNDS, spotOf, walkBlockers } from "./layout"
+import { NEAR_PLACE_M, nearestPlace, screenToFloor, steerStep } from "./steer"
+import { walkable } from "./walk"
+
+const S = Math.SQRT1_2
+
+describe("screenToFloor (spec 3H tambahan §3.1)", () => {
+  it.each([
+    [[0, 1], [-S, -S]],
+    [[0, -1], [S, S]],
+    [[1, 0], [S, -S]],
+    [[-1, 0], [-S, S]],
+  ] as const)("maps screen %j to floor %j", (screen, floor) => {
+    const [x, z] = screenToFloor(screen)
+    expect(x).toBeCloseTo(floor[0])
+    expect(z).toBeCloseTo(floor[1])
+  })
+  it("keeps the length", () => {
+    const [x, z] = screenToFloor([S, S])
+    expect(Math.hypot(x, z)).toBeCloseTo(1)
+  })
+})
+
+describe("steerStep (spec 3H tambahan §3.4)", () => {
+  const box = { x0: 0, x1: 8, z0: 0, z1: 8 }
+  it("steps freely by the distance", () => {
+    expect(steerStep([4, 4], [1, 0], 0.5, box, [], 0.3)).toEqual([4.5, 4])
+  })
+  it("slides along a wall", () => {
+    const [x, z] = steerStep([7.6, 4], [S, S], 0.4, box, [], 0.3)
+    expect(x).toBe(7.6)
+    expect(z).toBeCloseTo(4 + 0.4 * S)
+  })
+  it("stays put in a corner", () => {
+    expect(steerStep([7.7, 7.7], [S, S], 0.4, box, [], 0.3)).toEqual([7.7, 7.7])
+  })
+  it("never ends inside furniture or outside the room (200 random steps)", () => {
+    const blocked = walkBlockers()
+    let at = spotOf("meja-baca").stand
+    let seed = 7
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    for (let i = 0; i < 200; i++) {
+      const angle = random() * 2 * Math.PI
+      at = steerStep(at, [Math.cos(angle), Math.sin(angle)], 0.15, WALK_BOUNDS, blocked, ANDA_RADIUS)
+      expect(walkable(at, WALK_BOUNDS, blocked, ANDA_RADIUS)).toBe(true)
+    }
+  })
+})
+
+describe("nearestPlace (spec 3H tambahan §3.6)", () => {
+  it("finds the place within 0.9 m", () => {
+    const [x, z] = spotOf("rak").stand
+    expect(nearestPlace([x + 0.5, z])).toBe("rak")
+  })
+  it("finds none further away", () => {
+    const [x, z] = spotOf("rak").stand
+    expect(nearestPlace([x + NEAR_PLACE_M + 0.05, z], NEAR_PLACE_M)).toBeNull()
+  })
+})
+```
+
+Catatan: tes "never ends inside" mulai dari titik `stand` kursi baca yang sudah pasti bisa diinjak. Bila `nearestPlace([x + 0.95, z])` ternyata dekat dengan benda lain, geser arah uji supaya menjauhi semua benda.
+
+```ts
+// projection.test.ts (additions)
+describe("followView (spec 3H tambahan §3.7)", () => {
+  const viewport = { width: 1000, height: 800 }
+  it("leaves the view alone while the point is in the middle 70%", () => {
+    const view = startView(viewport)
+    expect(followView(view, view.target, viewport, 1)).toBe(view)
+  })
+  it("brings a point outside back to the edge of the middle 70%", () => {
+    const view = startView(viewport)
+    const far: Point3 = [view.target[0] + 20, view.target[1], view.target[2] - 20] // far to screen-right
+    const moved = followView(view, far, viewport, 1)
+    expect(project(far, moved, viewport).x).toBeCloseTo(85, 1)
+  })
+  it("moves only part of the way with k < 1", () => {
+    const view = startView(viewport)
+    const far: Point3 = [view.target[0] + 20, view.target[1], view.target[2] - 20]
+    const half = project(far, followView(view, far, viewport, 0.5), viewport).x
+    expect(half).toBeGreaterThan(85)
+    expect(half).toBeLessThan(project(far, view, viewport).x)
+  })
+})
+```
+
+```ts
+// use-drive-keys.test.ts
+import { describe, expect, it } from "vitest"
+import { driveVector } from "./use-drive-keys"
+
+describe("driveVector (spec 3H tambahan §3.2)", () => {
+  it("is null with no key", () => expect(driveVector(new Set())).toBeNull())
+  it("maps W A S D to screen up, left, down, right", () => {
+    expect(driveVector(new Set(["w"]))).toEqual([0, 1])
+    expect(driveVector(new Set(["a"]))).toEqual([-1, 0])
+    expect(driveVector(new Set(["s"]))).toEqual([0, -1])
+    expect(driveVector(new Set(["d"]))).toEqual([1, 0])
+  })
+  it("normalises diagonals", () => {
+    const v = driveVector(new Set(["w", "d"]))
+    expect(Math.hypot(v![0], v![1])).toBeCloseTo(1)
+  })
+  it("is null when opposite keys cancel", () => {
+    expect(driveVector(new Set(["w", "s"]))).toBeNull()
+  })
+})
+```
+
+Ditambah tes hook dengan `renderHook` dan `fireEvent.keyDown(window, …)`:
+- `W` dan `w` sama; `onChange([0, 1])` saat ditekan, `onChange(null)` saat dilepas;
+- diabaikan bila `enabled` false, bila Ctrl/Alt/Meta ditekan, dan bila `event.target` adalah `input`, `textarea`, `select`, atau `contenteditable`;
+- `window` `blur` → `onChange(null)` dan semua tombol dilepas;
+- tombol panah tidak memanggil `onChange`;
+- `keydown` berulang (`event.repeat`) tidak memanggil `onChange` lagi bila arah tidak berubah.
+
+```ts
+// Joystick.test.tsx (logika)
+import { describe, expect, it } from "vitest"
+import { joystickVector } from "./Joystick"
+
+describe("joystickVector (spec 3H tambahan §3.3)", () => {
+  it("is null inside the 15% dead zone", () => {
+    expect(joystickVector(5, 0, 44)).toBeNull()
+  })
+  it("points screen-up when dragged up (screen y grows down)", () => {
+    const v = joystickVector(0, -44, 44)!
+    expect(v.dir[0]).toBeCloseTo(0)
+    expect(v.dir[1]).toBeCloseTo(1)
+    expect(v.amount).toBeCloseTo(1)
+  })
+  it("caps the amount at 1 beyond the rim", () => {
+    expect(joystickVector(200, 0, 44)!.amount).toBe(1)
+  })
+  it("rescales past the dead zone to 0..1", () => {
+    const v = joystickVector(44 * 0.575, 0, 44)! // halfway between 15% and 100%
+    expect(v.amount).toBeCloseTo(0.5)
+  })
+})
+```
+
+Ditambah tes komponen: `pointerdown` + `pointermove` di dalam joystick memanggil `onChange(dir, amount)`; `pointerup` dan `pointercancel` memanggil `onChange(null, 0)` dan kenop kembali ke tengah; `pointerdown` tidak merambat ke adegan (`stopPropagation`); elemen punya `aria-hidden="true"`.
+
+- [ ] **Step 2: Jalankan, pastikan gagal**
+
+Run: `npx vitest run src/components/lobby/scene/steer.test.ts src/components/lobby/scene/projection.test.ts src/components/lobby/use-drive-keys.test.ts src/components/lobby/Joystick.test.tsx`
+Expected: FAIL (modul belum ada).
+
+- [ ] **Step 3: Implementasi logika murni**
+
+```ts
+// steer.ts
+import { HOTSPOT_SPOTS, type HotspotId, type Point2 } from "./layout"
+import { type Box2, walkable } from "./walk"
+
+export const NEAR_PLACE_M = 0.9
+export const TURN_SPEED = 2 * Math.PI
+
+const S = Math.SQRT1_2
+
+export function screenToFloor([x, y]: Point2): Point2 {
+  // Screen-right is floor (1, -1)/√2; screen-up is floor (-1, -1)/√2 (CAMERA_OFFSET [40, 40, 40]).
+  return [S * (x - y), -S * (x + y)]
+}
+
+export function steerStep(
+  [x, z]: Point2,
+  [dx, dz]: Point2,
+  distance: number,
+  bounds: Box2,
+  blocked: ReadonlyArray<Box2>,
+  radius: number
+): Point2 {
+  const tries: Array<Point2> = [
+    [x + dx * distance, z + dz * distance],
+    [x + dx * distance, z],
+    [x, z + dz * distance],
+  ]
+  return tries.find((p) => walkable(p, bounds, blocked, radius)) ?? [x, z]
+}
+
+export function nearestPlace(at: Point2, max = NEAR_PLACE_M): HotspotId | null {
+  let best: HotspotId | null = null
+  let bestDistance = max
+  for (const spot of HOTSPOT_SPOTS) {
+    const d = Math.hypot(spot.stand[0] - at[0], spot.stand[1] - at[1])
+    if (d <= bestDistance) {
+      best = spot.id
+      bestDistance = d
+    }
+  }
+  return best
+}
+```
+
+```ts
+// projection.ts (addition)
+const FOLLOW_EDGE = 15 // percent: the middle 70% of the scene
+
+/** The view moved `k` of the way to bring `point` back inside the middle 70% (spec 3H tambahan §3.7). Not clamped yet. */
+export function followView(
+  view: View,
+  point: Point3,
+  viewport: Viewport,
+  k: number
+): View {
+  const { x, y } = project(point, view, viewport)
+  const clampedX = Math.min(100 - FOLLOW_EDGE, Math.max(FOLLOW_EDGE, x))
+  const clampedY = Math.min(100 - FOLLOW_EDGE, Math.max(FOLLOW_EDGE, y))
+  if (clampedX === x && clampedY === y) return view
+  // panBy moves the view by a share of the screen; screen y grows downward.
+  return panBy(view, ((x - clampedX) / 100) * k, (-(y - clampedY) / 100) * k, viewport)
+}
+```
+
+```ts
+// use-drive-keys.ts (driveVector)
+const KEY_DIR: Record<string, Point2> = { w: [0, 1], a: [-1, 0], s: [0, -1], d: [1, 0] }
+
+export function driveVector(keys: ReadonlySet<string>): Point2 | null {
+  let x = 0
+  let y = 0
+  for (const key of keys) {
+    const dir = KEY_DIR[key]
+    if (dir) {
+      x += dir[0]
+      y += dir[1]
+    }
+  }
+  const length = Math.hypot(x, y)
+  return length === 0 ? null : [x / length, y / length]
+}
+```
+
+`useDriveKeys`: listener `keydown`/`keyup` di `window`; `event.key.toLowerCase()`; abaikan bila `!enabled`, `ctrlKey || altKey || metaKey`, atau target kolom isian (`input`, `textarea`, `select`, `[contenteditable]`, `isContentEditable`). Simpan set di `useRef`; panggil `onChange(driveVector(set))` hanya bila hasilnya berubah. `blur` dan `enabled` menjadi false → kosongkan set dan `onChange(null)` (bila sebelumnya bergerak). Jangan `preventDefault` tombol lain.
+
+```ts
+// Joystick.tsx (joystickVector)
+export const JOYSTICK_DEAD_ZONE = 0.15
+
+export function joystickVector(dx: number, dy: number, radius: number): { dir: Point2; amount: number } | null {
+  const distance = Math.hypot(dx, dy)
+  const reach = Math.min(1, distance / radius)
+  if (reach <= JOYSTICK_DEAD_ZONE) return null
+  return {
+    dir: [dx / distance, -dy / distance],
+    amount: Math.min(1, (reach - JOYSTICK_DEAD_ZONE) / (1 - JOYSTICK_DEAD_ZONE)),
+  }
+}
+```
+
+Komponen `Joystick`: `<div className="lobby-joystick lobby-overlay" aria-hidden="true">` berisi dasar 88 px dan kenop 40 px (jari-jari gerak 44 px). `onPointerDown`: `setPointerCapture`, `stopPropagation`, simpan pusat dasar. `onPointerMove`: hitung `dx, dy` dari pusat, batasi kenop di lingkaran, panggil `onChange(v?.dir ?? null, v?.amount ?? 0)`. `onPointerUp`/`onPointerCancel`/`onLostPointerCapture`: kenop ke tengah, `onChange(null, 0)`. `touch-action: none`.
+
+- [ ] **Step 4: Jalankan tes logika, pastikan lulus**
+
+Run: `npx vitest run src/components/lobby/scene/steer.test.ts src/components/lobby/scene/projection.test.ts src/components/lobby/use-drive-keys.test.ts src/components/lobby/Joystick.test.tsx`
+Expected: PASS.
+
+- [ ] **Step 5: Tes gagal untuk motion, use-drive, petunjuk, dan LobbyStage**
+
+`motion.test.ts`:
+- `drive([1, 0], 1)` lalu `update(t, 0.5)` menggeser `root.position.x` sebesar `WALK_SPEED * 0.5` (bila tidak terhalang) dan `driving() === true`; `drive(null, 0)` → `driving() === false`, pose `STAND`;
+- `drive` dengan `amount = 0.5` bergerak setengahnya;
+- arah badan menuju arah gerak paling cepat `TURN_SPEED * dt` per frame (dari menghadap +Z, `drive([0, -1], 1)` dan `update(t, 0.1)` → `root.rotation.y` berubah ≤ `TURN_SPEED * 0.1`);
+- saat kegiatan berjalan (`perform(...)` belum selesai), `drive([1, 0], 1)` menyelesaikan janji `perform` dan menyembunyikan benda yang dipegang;
+- dari pose duduk (`perform("duduk-baca", …, seat)` lalu `skip()`), `drive([1, 0], 1)` dan `update(t, 0.1)` tidak memindahkan Anda dulu (sedang berdiri); setelah total ±0,3 detik Anda mulai bergerak dari titik akhir jalan (`actFrom.at`), bukan dari kursi;
+- `drive` saat jalan otomatis membatalkan rute (`walking() === false`);
+- `walkTo(p, false)` ketika Anda sudah di `p` (jarak < 0,01 m) dan berdiri tidak mengubah apa pun.
+
+`use-drive.test.ts` (dengan `renderHook` dan handle tiruan `{ drive: vi.fn(), andaAt: () => [2, 3] }`):
+- `drive([0, 1], 1)` memanggil `scene.drive(screenToFloor([0, 1]), 1)` dan `onStart` sekali;
+- panggilan berikutnya yang masih bergerak tidak memanggil `onStart` lagi;
+- `drive(null, 0)` memanggil `scene.drive(null, 0)` lalu `onStop([2, 3])` sekali;
+- `enabled` menjadi false saat bergerak → `scene.drive(null, 0)` dan `onStop`.
+
+`place-hint.test.ts`: `useDriveHint` tampil hanya bila `fine && placeHintDone && live && !popup` dan kunci belum ada; `end()` menyimpan `DRIVE_HINT_KEY`; tidak tampil lagi setelah itu.
+
+`LobbyStage.test.tsx` (pakai `renderLobby` dan handle tiruan yang ada; tambahkan `drive` dan `andaAt` ke tiruan):
+- menekan `D` di desktop memanggil `scene.drive` dengan arah tidak null; melepasnya dengan `andaAt` di dekat `stand` rak → kartu "Rak buku" tampil;
+- dengan kartu kedekatan tampil, Enter membuka Rak Saya (navigasi ke `/shelf`);
+- menekan `D` lagi menutup kartu kedekatan;
+- menekan `D` saat popup terbuka tidak memanggil `scene.drive`;
+- dengan pointer kasar (`useFinePointer` false), joystick tampil (cari `.lobby-joystick`); dengan popup terbuka tidak tampil; dengan pointer halus tidak tampil;
+- di kualitas `diam` joystick tidak tampil dan `D` tidak memanggil `scene.drive`;
+- saat Anda sedang menuju benda (setelah ketuk, `perform` belum selesai), menekan `D` membuat halaman benda itu **tidak** terbuka setelah `perform` selesai;
+- `onStop` menyimpan posisi lewat `moveAnda` (posisi per sesi tetap seperti 1D §5.1).
+
+- [ ] **Step 6: Jalankan, pastikan gagal**
+
+Run: `npx vitest run src/components/lobby/scene/motion.test.ts src/components/lobby/use-drive.test.ts src/components/lobby/place-hint.test.ts src/components/lobby/LobbyStage.test.tsx`
+Expected: FAIL.
+
+- [ ] **Step 7: Implementasi motion dan stage**
+
+- **`motion.ts`:**
+  - State `drive: { dir: Point2; amount: number } | null` dan `standUp: number` (detik tersisa untuk berdiri, 0 bila tidak).
+  - `drive(dir, amount)`:
+    - `dir === null` atau `amount <= 0` → hentikan, `gait(figure, null)`;
+    - saat mulai: rute dibatalkan (`route = []`); bila `run` aktif → `run = finishRun()`, `dropProp()`, `settle()`; bila `actFrom` tidak null (masih dalam pose kegiatan) → mulai berdiri: `standUp = 0.3`, campur pose dari pose sekarang ke `STAND`, lalu `rest()` (posisi kembali ke `actFrom.at`).
+  - Di `update`: bila `drive` dan `standUp > 0` → kurangi `standUp`, campur pose, jangan bergerak. Bila tidak: `next = steerStep(at, dir, WALK_SPEED * amount * dt, WALK_BOUNDS, blockers(), ANDA_RADIUS)`; pindahkan `root`; putar `root.rotation.y` menuju `atan2(dir[0], dir[1])` lewat jalan terpendek, paling banyak `TURN_SPEED * dt`; `gait(figure, t * CADENCE)` bila bergerak, `gait(figure, null)` bila tertahan. `root.scale.x = 1`.
+  - `driving()`, `at()`.
+  - `walkTo`: bila tanpa rute, `actFrom === null`, dan jarak ke tujuan < 0,01 m → return tanpa `rest()`.
+- **`stage.ts`:**
+  - `drive(dir, amount)` → `motion.drive(dir, amount)` lalu `requestRender()`.
+  - `andaAt()` → `motion.at()`.
+  - Di `step`: `walking: motion.walking() || motion.driving()`. Saat `motion.driving()`, ikuti kamera: `const next = clampView(followView(view, [x, 1, z], viewport, 1 - Math.exp(-6 * dt)), viewport)`; bila berbeda dari `view`, set `view`, `frameCamera()`, `options.onView(view, viewport)`.
+  - Bila `!animates()` (kualitas `diam`, termasuk reduced-motion) atau mode bukan `normal`: `drive` tidak melakukan apa-apa.
+- **`LobbyCanvas.tsx` / `LobbyScene.tsx`:** teruskan `drive` dan `andaAt` di handle (`LobbySceneHandle`), seperti `perform`/`skip`; bila adegan tidak hidup, `drive` diabaikan dan `andaAt` mengembalikan `null`.
+
+- [ ] **Step 8: Implementasi React**
+
+- **`use-drive.ts`:**
+
+```ts
+export function useDrive({ scene, enabled, onStart, onStop }: {
+  scene: RefObject<LobbySceneHandle | null>
+  enabled: boolean
+  onStart: () => void
+  onStop: (at: Point2) => void
+}): (screen: Point2 | null, amount: number) => void {
+  const moving = useRef(false)
+  const callbacks = useRef({ onStart, onStop })
+  useEffect(() => {
+    callbacks.current = { onStart, onStop }
+  })
+  const drive = useCallback(
+    (screen: Point2 | null, amount: number) => {
+      const handle = scene.current
+      if (!handle) return
+      const go = enabled && screen !== null && amount > 0
+      handle.drive(go ? screenToFloor(screen) : null, go ? amount : 0)
+      if (go && !moving.current) {
+        moving.current = true
+        callbacks.current.onStart()
+      } else if (!go && moving.current) {
+        moving.current = false
+        const at = handle.andaAt()
+        if (at) callbacks.current.onStop(at)
+      }
+    },
+    [scene, enabled]
+  )
+  useEffect(() => {
+    if (!enabled) drive(null, 0)
+  }, [enabled, drive])
+  return drive
+}
+```
+
+- **`LobbyStage.tsx`:**
+  - `driveEnabled = sceneLive && quality !== "diam" && !popup && !paused && !introPlaying`.
+    - `introPlaying`: state Task 10 yang menampilkan `IntroSkip`.
+    - `quality`: `LobbyScene` sudah tahu kualitasnya (atribut `data-quality`). Bila `LobbyStage` belum menerimanya, tambahkan callback `onQualityChange` di `LobbyScene` (seperti `onLiveChange`).
+    - Di kualitas `diam` (termasuk reduced-motion dan tanpa WebGL) tidak ada joystick dan WASD tidak bekerja (spec tambahan §3.8).
+  - `const near = useRef(false)` (kartu muncul karena kedekatan) dan `const aborted = useRef(false)`.
+  - `onStart`: bila `running.current` → `aborted.current = true` (motion sudah menyelesaikan janji `perform`); bila `near.current` → `setChosen(null)`, `near.current = false`; `setReadingHint(false)`; `driveHint.end()`.
+  - `onStop(at)`: `moveAnda(at)`; `const id = nearestPlace(at)`; bila ada → `setChosen(id)`, `near.current = true`.
+  - Di `activate`, setelah `await sceneRef.current.perform(id)` (di dalam `try` setelah `finally`): `if (aborted.current) { aborted.current = false; return }`. Saat `activate` mulai, `aborted.current = false`.
+  - Ketuk benda / pilih kartu lewat ketukan → `near.current = false`.
+  - `useDriveKeys({ enabled: driveEnabled && fine, onChange: (s) => drive(s, s ? 1 : 0) })`.
+  - Joystick: `{driveEnabled && !fine && <Joystick onChange={drive} />}`.
+  - Enter: listener `keydown` di `window` aktif bila `cardId && near.current && fine`; abaikan bila target kolom isian atau `button`/`a`; Enter → `activate(cardId, { keyboard: true })`.
+  - Petunjuk WASD: `driveHint = useDriveHint({ fine, placeHintDone: !hint.shown && readPlaceHintSeen(), live: sceneLive, popup })`; tampilkan `<PlaceHint text="Tekan W A S D untuk berjalan" onDone={driveHint.end} />` bila `driveHint.shown && !hint.shown && !cardId`. Ubah `PlaceHint` supaya menerima `text` opsional (bawaan: teks lama menurut `fine`).
+- **`styles.css`:**
+  - `.lobby-joystick`: `position: absolute; left: 0.75rem; bottom: calc(var(--lobby-sheet-h, 0px) + 0.75rem); z-index: 12; width: 88px; height: 88px; border-radius: 9999px; background: color-mix(in oklab, var(--color-panel) 55%, transparent); border: 1px solid var(--border); touch-action: none;` dengan kenop `.lobby-joystick-knob` 40 px di tengah (`translate` mengikuti jari).
+  - Di HP (`@media (pointer: coarse)`), `.lobby-card` mendapat `inset-inline-start: calc(0.75rem + 88px + 0.5rem)`.
+
+- [ ] **Step 9: Jalankan tes, typecheck, lint**
+
+Run: `npx vitest run src/components/lobby` lalu `npx tsc --noEmit` lalu `npx eslint src/components/lobby src/lib/local` lalu `npm run check`
+Expected: PASS.
+
+- [ ] **Step 10: Lihat geraknya di harness**
+
+E2E dan Playwright biasa berakhir di kualitas `diam` (tanpa gerak), jadi gerak yang dikendalikan dilihat lewat harness stage. Tambahkan parameter harness `drive=<arah layar x>,<arah layar y>,<detik>` (mis. `drive=1,0,1.5`): setelah stage siap, panggil `stage.drive(screenToFloor(normalize([x, y])), 1)`, jalankan frame selama `<detik>`, lalu `stage.drive(null, 0)` dan ambil gambar.
+
+```
+node scripts/lobby-harness.mjs shot <scratchpad>/3h-t11b-kanan.png mode=normal&mood=day&drive=1,0,1.5
+node scripts/lobby-harness.mjs shot <scratchpad>/3h-t11b-dinding.png mode=normal&mood=day&drive=1,1,4
+node scripts/lobby-harness.mjs shot <scratchpad>/3h-t11b-hp.png mode=normal&mood=night&drive=0,-1,2&phone
+```
+
+Expected: Anda berpindah dari titik awal ke arah layar yang diminta; pada `drive=1,1,4` Anda berhenti di dinding atau meluncur di tepi perabot, tidak menembusnya; di HP kamera sudah bergeser sehingga Anda tetap di 70% tengah. Sertakan path absolut PNG dan uraian singkat di laporan.
+
+- [ ] **Step 11: Commit**
+
+```bash
+git add -A src/components/lobby src/lib/local/keys.ts src/styles.css
+git commit -m "feat(3h): kendalikan Anda dengan WASD dan joystick; kartu nama saat berhenti di dekat benda
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
@@ -2053,6 +2624,7 @@ Kasus (pakai pola login dan data yang ada di `e2e/`):
 6. **Animasi masuk:** tanpa penanda, tombol "Lewati" muncul; klik → tombol hilang dan tempat-tempat muncul. Muat ulang → tidak ada "Lewati".
 7. **Pengalihan:** `/shop` → `/lobby`; `/highlights` → `/vocabulary?tab=sorotan`; `/recap?periode=2026-11` → `/habits?tab=kilas-balik&periode=2026-11`.
 8. **Hapus** E2E toko (beli, pasang, pratinjau), lemari, tanaman, papan, dan pintu.
+9. **Kontrol tokoh di kualitas diam:** E2E tidak bisa mencapai kualitas bergerak (lihat komentar di `e2e/lobby.spec.ts` sekitar "Without WebGL the scene is at \"diam\" quality"). Jadi cukup satu kasus: di kualitas diam tidak ada `.lobby-joystick` (proyek `[mobile]`), dan menahan `d` (desktop) tidak memunculkan kartu dan tidak mengubah `sessionStorage["glosa:lobby-anda"]`. Kontrol yang bergerak diuji di tes unit/komponen Task 11b, harness Task 11b Step 10, dan pengecekan manual pemilik.
 
 - [ ] **Step 2: Jalankan E2E**
 
@@ -2068,7 +2640,7 @@ Expected: semua lulus, dan build menghasilkan `dist/` tanpa peringatan berkas `.
 
 ```bash
 git add -A e2e
-git commit -m "test(3h): E2E ruang studi dengan 4 tempat, tab, pengalihan, dan animasi masuk
+git commit -m "test(3h): E2E ruang studi dengan 4 tempat, tab, pengalihan, animasi masuk, dan kontrol tokoh
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```

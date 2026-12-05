@@ -11,7 +11,8 @@ Spec ini mengubah spec 3H §3.8. Bagian lain spec 3H tetap berlaku.
 - Joystick **selalu tampil di pojok kiri bawah** ruang baca 3D di HP.
 - Saat Anda berhenti di dekat salah satu dari 4 benda, **kartu nama benda itu muncul**. Popup tidak terbuka sendiri.
 - Dikerjakan di 3H: Task 11 direvisi (tokoh dewasa), lalu task baru untuk kontrol, sebelum Task 12.
-- Tidak termasuk: ketuk lantai untuk berjalan, tombol panah untuk tokoh, kamera yang selalu mengikuti, menyimpan posisi Anda.
+- Tidak termasuk: ketuk lantai untuk berjalan, tombol panah untuk tokoh, kamera yang selalu mengikuti.
+- Posisi Anda setelah berhenti disimpan per sesi seperti sekarang (`useAndaSpot`, spec 1D §5.1).
 
 ## 2. Tokoh dewasa
 
@@ -35,7 +36,7 @@ Spec ini mengubah spec 3H §3.8. Bagian lain spec 3H tetap berlaku.
 
 - **Jalan:** lengan berayun berlawanan dengan kaki, siku sedikit menekuk, pinggul bergoyang sedikit, kepala tetap stabil.
 - **Diam:** dada naik-turun pelan (napas, periode ±4 detik, ±1 cm), dan sesekali menoleh ke kiri atau kanan (tiap 6–10 detik).
-- Napas dan menoleh adalah gerak suasana: hanya di kualitas tinggi, mode normal, tanpa popup, dan mati saat reduced-motion. Mereka tidak membuat frame loop lebih cepat dari 30 fps (spec 3H §3.6).
+- Napas dan menoleh adalah gerak suasana: hanya di kualitas tinggi, mode normal, tanpa popup. (Reduced-motion sudah membuat kualitas `diam`, `quality.ts`.) Mereka tidak membuat frame loop lebih cepat dari 30 fps (spec 3H §3.6).
 - **4 kegiatan** tetap seperti spec 3H §3.8 (ambil buku, duduk baca, menulis, menengadah). Pose dibuat ulang untuk tubuh baru. `Pose` mendapat field `elbows: [kiri, kanan]`. Tinggi duduk disesuaikan dengan kursi baca dan kursi meja tulis.
 
 ## 3. Kontrol tokoh
@@ -83,7 +84,7 @@ Kombinasi dua tombol (mis. W+D) dinormalkan, jadi kecepatan diagonal sama.
   3. bila masih terhalang, coba komponen z saja;
   4. bila semuanya terhalang, Anda berhenti di tempat.
 - Anda tidak pernah berada di dalam kotak perabot atau di luar batas.
-- Reduced-motion: gerak yang dikendalikan tetap berjalan (dimulai oleh pengguna), tetapi tanpa ayunan naik-turun badan.
+- Reduced-motion membuat kualitas `diam` (`quality.ts`, 3F), jadi di sana tidak ada kontrol (§3.8).
 
 ### 3.5 Bersama jalan otomatis dan kegiatan
 
@@ -100,7 +101,7 @@ Kombinasi dua tombol (mis. W+D) dinormalkan, jadi kecepatan diagonal sama.
 
 ### 3.7 Kamera
 
-- Selama gerak yang dikendalikan, bila posisi layar Anda keluar dari 70% bagian tengah adegan, kamera bergeser (pan) supaya Anda kembali ke tepi area itu. Gesernya halus; dengan reduced-motion langsung.
+- Selama gerak yang dikendalikan, bila posisi layar Anda keluar dari 70% bagian tengah adegan, kamera bergeser (pan) supaya Anda kembali ke tepi area itu. Gesernya halus.
 - Batas kamera yang ada (`clampView`) tetap berlaku.
 - Zoom tidak berubah.
 
@@ -108,7 +109,7 @@ Kombinasi dua tombol (mis. W+D) dinormalkan, jadi kecepatan diagonal sama.
 
 - Gerak yang dikendalikan dihitung `walking: true`, jadi frame berjalan penuh, tidak dibatasi 30 fps.
 - Bekerja di semua tingkat kualitas, termasuk rendah.
-- Mode diam dan mode `test`: tanpa joystick dan tanpa WASD.
+- Kualitas `diam` (termasuk reduced-motion dan tanpa WebGL) dan mode `test`: tanpa joystick dan tanpa WASD; ketuk benda tetap seperti sekarang.
 
 ## 4. Susunan kode
 
@@ -133,11 +134,12 @@ Kombinasi dua tombol (mis. W+D) dinormalkan, jadi kecepatan diagonal sama.
 - `use-drive-keys`: mengabaikan tombol di kolom isian, saat popup terbuka, dan dengan Ctrl/Alt/Meta; `blur` melepas semua.
 - `motion.drive`: membatalkan kegiatan; dari duduk berdiri dulu.
 - `people`: tinggi ±1,70 m; kepala ±1/7; ≤ 40 mesh.
-- `activities`: setiap pose punya `elbows`; napas mati saat reduced-motion.
+- `activities`: setiap pose punya `elbows`; `idleLook` diam sebagian besar waktu.
+- `motion`: napas hanya saat `setAmbient(true)` dan berdiri diam.
 
-**E2E (Task 13):**
-- Desktop: tahan D ±0,6 detik → posisi Anda berubah; berjalan ke dekat rak lalu lepas → kartu "Rak buku" tampil; Enter membuka Rak Saya.
-- HP: joystick tampil; geser kenop → Anda bergerak; buka popup → joystick hilang.
+**E2E (Task 13):** E2E proyek ini berjalan tanpa WebGL yang bergerak (kualitas `diam`), jadi kontrol yang bergerak tidak bisa dicapai di sana. E2E hanya memastikan: di kualitas diam tidak ada joystick, dan W/A/S/D tidak melakukan apa-apa.
+
+**Komponen (`LobbyStage.test.tsx`, adegan tiruan):** D memanggil `drive`; lepas di dekat rak → kartu "Rak buku"; Enter membuka Rak Saya; gerak lagi menutup kartu; popup terbuka → tanpa `drive` dan tanpa joystick; input manual saat Anda menuju benda → halaman benda tidak terbuka.
 
 **Harness:** tangkapan layar tokoh dewasa diam, berjalan, dan di keempat kegiatan; siang dan malam.
 
