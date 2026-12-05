@@ -76,7 +76,7 @@ export const RAK = {
 } as const
 
 /** The rolling ladder against the bookcase. */
-export const LADDER_AT: Point2 = [5.3, 0.75]
+export const LADDER_AT: Point2 = [3.9, 0.75]
 
 /** The gallery of finished books, on the balcony's wall. */
 export const GALLERY = {
@@ -263,7 +263,7 @@ export type HotspotSpot = { id: HotspotId; label: Point3; stand: Point2 }
 
 /** In tab order (spec 3H §3.4). */
 export const HOTSPOT_SPOTS: ReadonlyArray<HotspotSpot> = [
-  { id: "rak", label: [LADDER_AT[0], 2.2, 0.3], stand: [5.6, 1.25] },
+  { id: "rak", label: [LADDER_AT[0], 2.2, 0.3], stand: [4.2, 1.25] },
   {
     id: "meja-baca",
     label: [ARMCHAIR_AT[0], 1.5, ARMCHAIR_AT[1]],

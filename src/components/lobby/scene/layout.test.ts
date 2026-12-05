@@ -5,6 +5,7 @@ import {
   FURNITURE,
   HOTSPOT_IDS,
   HOTSPOT_SPOTS,
+  LADDER_AT,
   ROOM,
   STAIRS,
   WALK_BOUNDS,
@@ -48,6 +49,18 @@ describe("the study's places (spec 3H §3.4)", () => {
       expect(walkable(stand, WALK_BOUNDS, blocked, ANDA_RADIUS)).toBe(true)
     }
     expect(walkable(ANDA_START, WALK_BOUNDS, blocked, ANDA_RADIUS)).toBe(true)
+  })
+
+  it("keeps the rak's ladder and stand clear of the staircase's view", () => {
+    const rak = spotOf("rak")
+    expect(LADDER_AT[0]).toBeGreaterThanOrEqual(3.6)
+    expect(LADDER_AT[0]).toBeLessThanOrEqual(4.2)
+    expect(rak.stand[0]).toBeGreaterThanOrEqual(3.8)
+    expect(rak.stand[0]).toBeLessThanOrEqual(4.2)
+    expect(rak.label[0]).toBe(LADDER_AT[0])
+    expect(
+      footprint(FURNITURE.find((f) => f.id === "ladder")!).x1
+    ).toBeLessThan(STAIRS.x0 - 2)
   })
 
   it("lets Anda reach every place from the start", () => {
