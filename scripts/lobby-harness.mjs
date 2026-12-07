@@ -8,6 +8,8 @@
 //   node scripts/lobby-harness.mjs moods [dir]   day, dusk and night, desktop and phone (PNG)
 //   node scripts/lobby-harness.mjs acts [dir]    Anda in each hotspot's activity pose,
 //                                 standing idle and mid-stride; day and night (PNG)
+//   node scripts/lobby-harness.mjs gestures [dir] Anda in each gesture at its peak; day and night (PNG)
+//   node scripts/lobby-harness.mjs perf          frame cost driven and idle on the machine's GPU
 //   node scripts/lobby-harness.mjs still         src/assets/lobby/still/lobby-still*.{avif,webp}
 import { mkdirSync } from "node:fs"
 import { dirname, resolve } from "node:path"
@@ -108,6 +110,105 @@ async function acts(dir) {
   }
 }
 
+async function gestures(dir) {
+  mkdirSync(dir, { recursive: true })
+  const start = "focus=4.6,0.9,6.2"
+  const shots = {
+    kacamata: 0.45,
+    syal: 0.4,
+    regang: 0.5,
+    sekeliling: 0.25,
+    lambai: 0.4,
+    lompat: 0.45,
+  }
+  for (const mood of ["day", "night"]) {
+    for (const [id, u] of Object.entries(shots)) {
+      const png = await render(
+        { width: 1440, height: 900 },
+        `mode=still&mood=${mood}&gesture=${id}&u=${u}&${start}`
+      )
+      await sharp(png).toFile(`${dir}/${id}-${mood}.png`)
+      console.log(`wrote ${dir}/${id}-${mood}.png`)
+    }
+  }
+}
+
+// Frame cost on this machine's GPU (headed Chrome, not SwiftShader): Anda
+// driven 5 s with the camera following, then the ambient-only frame rate.
+async function perf() {
+  const browser = await chromium.launch({
+    headless: false,
+    args: ["--ignore-gpu-blocklist"],
+  })
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+    })
+    await page.addInitScript(() => {
+      const w = window
+      w.__perf = { frames: [], drew: false }
+      for (const proto of [
+        WebGL2RenderingContext.prototype,
+        WebGLRenderingContext.prototype,
+      ]) {
+        for (const name of [
+          "drawElements",
+          "drawArrays",
+          "drawElementsInstanced",
+          "drawArraysInstanced",
+        ]) {
+          const original = proto[name]
+          if (!original) continue
+          proto[name] = function (...args) {
+            w.__perf.drew = true
+            return original.apply(this, args)
+          }
+        }
+      }
+      const raf = w.requestAnimationFrame.bind(w)
+      w.requestAnimationFrame = (callback) =>
+        raf((t) => {
+          w.__perf.drew = false
+          const start = performance.now()
+          callback(t)
+          if (w.__perf.drew) {
+            w.__perf.frames.push({ at: start, cost: performance.now() - start })
+          }
+        })
+    })
+    await page.goto(`${PAGE}?mode=normal&mood=night&drive=1,0.3,5`)
+    await page.waitForFunction(() => document.body.dataset.andaAt, null, {
+      timeout: 120_000,
+    })
+    const end = await page.evaluate(() => performance.now())
+    await page.waitForTimeout(6000)
+    const frames = await page.evaluate(() => window.__perf.frames)
+    const stats = (list) => {
+      const costs = list.map((f) => f.cost).sort((a, b) => a - b)
+      const span = list.length > 1 ? (list.at(-1).at - list[0].at) / 1000 : 0
+      const q = (p) =>
+        costs.length
+          ? costs[
+              Math.min(costs.length - 1, Math.floor(costs.length * p))
+            ].toFixed(1)
+          : "-"
+      return {
+        frames: list.length,
+        fps: span ? ((list.length - 1) / span).toFixed(1) : "0",
+        median: q(0.5),
+        p95: q(0.95),
+      }
+    }
+    console.log(
+      "driven:",
+      stats(frames.filter((f) => f.at > end - 4500 && f.at < end))
+    )
+    console.log("idle:  ", stats(frames.filter((f) => f.at > end + 500)))
+  } finally {
+    await browser.close()
+  }
+}
+
 async function still() {
   // Night and neutral signals (spec 3F §3.5).
   mkdirSync("src/assets/lobby/still", { recursive: true })
@@ -150,6 +251,8 @@ if (command === "serve") {
     else if (command === "still") await still()
     else if (command === "moods") await moods(file ?? "scratch/moods")
     else if (command === "acts") await acts(file ?? "scratch/acts")
+    else if (command === "gestures") await gestures(file ?? "scratch/gestures")
+    else if (command === "perf") await perf()
     else throw new Error(`Unknown command: ${command}`)
   } finally {
     await server.close()

@@ -15,6 +15,7 @@ import {
 } from "@/components/lobby/scene/projection"
 import { screenToFloor } from "@/components/lobby/scene/steer"
 import type { Mood } from "@/components/lobby/scene/daylight"
+import type { GestureId } from "@/components/lobby/scene/gestures"
 import { NEUTRAL_SIGNALS } from "@/components/lobby/room-signals"
 import type { RoomChange, RoomSnapshot } from "@/components/lobby/room-memory"
 import { type StageMode, createStage } from "@/components/lobby/scene/stage"
@@ -44,12 +45,28 @@ const andaParam = params.get("anda")
 const debugAnda =
   andaParam === "idle" || andaParam === "walk" ? andaParam : undefined
 
+// ?gesture=<id>&u=0..1: Anda held at that point of a gesture (mode=still).
+const GESTURES: ReadonlyArray<GestureId> = [
+  "kacamata",
+  "syal",
+  "regang",
+  "sekeliling",
+  "lambai",
+  "lompat",
+]
+const gestureParam = params.get("gesture")
+const gestureU = Number(params.get("u") ?? 0.5)
+const debugGesture = GESTURES.find((id) => id === gestureParam)
+  ? { id: gestureParam as GestureId, u: gestureU }
+  : undefined
+
 const stage = await createStage({
   host,
   mode,
   mood,
   debugIntro: Number.isFinite(heldAt) ? heldAt : undefined,
   debugAnda,
+  debugGesture,
   quality: mode === "test" ? "diam" : "tinggi",
   view: startView({ width: host.clientWidth, height: host.clientHeight }),
   anda: ANDA_START,
