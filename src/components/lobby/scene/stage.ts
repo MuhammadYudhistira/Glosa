@@ -30,15 +30,23 @@ import {
   viewMoved,
 } from "./frame-loop"
 import { buildGallery } from "./gallery"
+import {
+  type GestureId,
+  type Reaction,
+  applyGesture,
+  gesturePose,
+  holdReaction,
+  reactionAfterMoment,
+} from "./gestures"
 import { buildHighlight } from "./highlight"
 import { INTRO_SECONDS, introAt } from "./intro"
 import { createKit } from "./kit"
 import { type HotspotId, type Point2, ROOM, spotOf } from "./layout"
 import { MOMENT_SECONDS, easeOut } from "./moment"
 import { createMotion, endActivityOnPause, gait, idle } from "./motion"
-import { buildPeople } from "./people"
+import { buildPeople, drapeRobe } from "./people"
 import { PICK_VOLUMES } from "./pick-volumes"
-import { pickAt } from "./picker"
+import { andaFirst, pickAt } from "./picker"
 import {
   CAMERA_OFFSET,
   MAX_ZOOM,
@@ -95,6 +103,8 @@ export type StageOptions = {
    * of a breath, or mid-stride.
    */
   debugAnda?: "idle" | "walk"
+  /** For the harness, in the still mode: Anda held at u of a gesture. */
+  debugGesture?: { id: GestureId; u: number }
 }
 
 /** A finished book on the gallery: its cover, or a coloured face without one. */
@@ -125,6 +135,10 @@ export type Stage = {
   andaAt: () => Point2
   /** The place under a point of the scene, in CSS pixels from its top left (spec 3G §4); null where there is none. */
   pick: (x: number, y: number) => HotspotId | null
+  /** A wave or a hop (spec 3H lanjutan §3.3); held while a moment plays, nothing at "diam". */
+  react: (id: Reaction) => void
+  /** Whether a tap at (x, y) lands on Anda before any place (spec 3H lanjutan §3.5). */
+  tapsAnda: (x: number, y: number) => boolean
   /** Brightens one place's floor ring (null: none); the dim rings of every place are always drawn. A change asks for one frame (R1). */
   setHighlight: (id: HotspotId | null) => void
   /** Stops the animation behind a popup; it goes on from the same moment (spec 1F §4.5). */
@@ -570,7 +584,13 @@ function buildStage(
     }
     if (moment) {
       moment.t = Math.min(1, moment.t + dt / MOMENT_SECONDS)
-      if (moment.t >= 1) moment = null
+      if (moment.t >= 1) {
+        // A new star or a finished book: Anda hops for joy; else what waited goes on (spec 3H lanjutan §3.3).
+        const next = reactionAfterMoment(moment.changes, pendingReaction)
+        pendingReaction = null
+        if (next) motion.react(next)
+        moment = null
+      }
       relight = true
     }
     if (relight) applyRig(current)
@@ -670,8 +690,12 @@ function buildStage(
     return done
   }
 
+  /** A reaction asked for while a moment plays; runs once it ends (a hop wins). */
+  let pendingReaction: Reaction | null = null
+
   /** Ends a moment of change at once: the room as it is now. */
   function finishMoment() {
+    pendingReaction = null
     gallery.rest()
     starMap.rest()
     if (!moment) return
@@ -778,6 +802,11 @@ function buildStage(
     gait(people.anda, Math.PI / 2)
     people.anda.root.rotation.y = (3 * Math.PI) / 4
   }
+  const debugGesture = mode === "still" ? options.debugGesture : undefined
+  if (debugGesture) {
+    applyGesture(people.anda, gesturePose(debugGesture.id, debugGesture.u), 1)
+    drapeRobe(people.anda)
+  }
   // Listeners last, so a build that throws leaves none behind.
   controls.addEventListener("change", onControlsChange)
   const observer = new ResizeObserver(resize)
@@ -847,6 +876,18 @@ function buildStage(
     },
     pick(x, y) {
       return pickAt({ x, y }, view, viewport, PICK_VOLUMES)
+    },
+    react(id) {
+      if (!animates() || paused) return
+      // While the room plays what changed, wait: the moment's end decides (a hop wins).
+      if (moment) {
+        pendingReaction = holdReaction(pendingReaction, id)
+        return
+      }
+      if (motion.react(id)) requestRender()
+    },
+    tapsAnda(x, y) {
+      return andaFirst({ x, y }, view, viewport, motion.at(), PICK_VOLUMES)
     },
     setHighlight(id) {
       // Only a real change draws a frame: an idle room stays at 0 (R1).

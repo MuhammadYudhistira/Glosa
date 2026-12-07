@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { HOTSPOT_SPOTS, type Point3 } from "./layout"
+import { ANDA_START, HOTSPOT_SPOTS, type Point2, type Point3 } from "./layout"
 import { PICK_VOLUMES, type PickVolume, anchorOf } from "./pick-volumes"
-import { pickAt } from "./picker"
+import { andaFirst, pickAt } from "./picker"
 import {
   SCREEN_OUT,
   type View,
@@ -97,5 +97,33 @@ describe("pickAt", () => {
     expect(pickAt(at, view, DESKTOP)).toBe(
       pickAt(at, view, DESKTOP, PICK_VOLUMES)
     )
+  })
+})
+
+describe("a tap on Anda (spec 3H lanjutan §3.5)", () => {
+  const view = startView(DESKTOP)
+  it("hits Anda where Anda stands, at chest height", () => {
+    const at = toPixels([ANDA_START[0], 1.1, ANDA_START[1]], view, DESKTOP)
+    expect(andaFirst(at, view, DESKTOP, ANDA_START)).toBe(true)
+  })
+  it("misses Anda away from them", () => {
+    const at = toPixels(
+      [ANDA_START[0] - 2, 1.1, ANDA_START[1] - 2],
+      view,
+      DESKTOP
+    )
+    expect(andaFirst(at, view, DESKTOP, ANDA_START)).toBe(false)
+  })
+  it("leaves a place in front of Anda to the place", () => {
+    // Place Anda strictly behind the desk along the camera ray through its anchor.
+    const desk = anchorOf("katalog")
+    const step = 1.5
+    const behind: Point2 = [
+      desk[0] - SCREEN_OUT[0] * step,
+      desk[2] - SCREEN_OUT[2] * step,
+    ]
+    const at = toPixels(desk, view, DESKTOP)
+    expect(pickAt(at, view, DESKTOP)).toBe("katalog")
+    expect(andaFirst(at, view, DESKTOP, behind)).toBe(false)
   })
 })

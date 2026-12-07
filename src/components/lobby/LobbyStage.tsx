@@ -392,6 +392,8 @@ export function LobbyStage({
       if (before && changes.length > 0) {
         sceneRef.current?.playMoments(before, changes)
       }
+      // Anda waves once the room is first seen (spec 3H lanjutan §3.3); a moment playing holds it.
+      sceneRef.current?.react("lambai")
     }
     // Kept up to date while the visit lasts: what changes in view now is
     // not played again next time.

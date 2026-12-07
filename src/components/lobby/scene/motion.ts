@@ -434,7 +434,7 @@ export function createMotion(
   }
 
   /** The eyes: a blink now and then with the ambient motion, not while smiling. */
-  function face(t: number) {
+  function blinkEyes(t: number) {
     const shut = ambient && schedule.blink(t) && figure.eyes[0].visible
     for (const eye of figure.eyes) eye.scale.y = shut ? 0.1 : 1
   }
@@ -463,7 +463,7 @@ export function createMotion(
     idle(figure, chestY, t, ambient && still)
     look(t, dt, still)
     gestureStep(t, still)
-    face(t)
+    blinkEyes(t)
     swing(dt)
   }
 

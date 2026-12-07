@@ -22,6 +22,8 @@ const stage = vi.hoisted(() => ({
   skip: vi.fn(),
   setHighlight: vi.fn(),
   pick: vi.fn(() => null),
+  react: vi.fn(),
+  tapsAnda: vi.fn(() => false),
   playMoments: vi.fn(),
   playIntro: vi.fn(() => Promise.resolve()),
   skipIntro: vi.fn(),

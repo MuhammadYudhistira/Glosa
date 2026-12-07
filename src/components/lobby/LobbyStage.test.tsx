@@ -47,6 +47,7 @@ const handle = vi.hoisted(() => ({
   skip: vi.fn(),
   showSpot: vi.fn(),
   playMoments: vi.fn(),
+  react: vi.fn(),
   playIntro: vi.fn(() => Promise.resolve()),
   skipIntro: vi.fn(),
   drive: vi.fn(),
@@ -205,6 +206,7 @@ describe("LobbyStage", () => {
     handle.skip.mockClear()
     highlights.state = { status: "ready", highlights: [] }
     handle.playMoments.mockClear()
+    handle.react.mockClear()
     handle.playIntro.mockReset()
     handle.playIntro.mockImplementation(() => Promise.resolve())
     handle.skipIntro.mockReset()
@@ -1255,6 +1257,19 @@ describe("LobbyStage", () => {
       await key("keyDown", "d")
       expect(screen.queryByText("Tekan W A S D untuk berjalan")).toBeNull()
       expect(localStorage.getItem("glosa:drive-hint-seen")).toBe("1")
+    })
+
+    it("waves once when the room is first seen", async () => {
+      stubWideScreen(true)
+      localStorage.setItem("glosa:intro-seen-v1", "1")
+      renderStage(false)
+      await vi.waitFor(() => expect(scene.props).not.toBeNull())
+      await act(async () => scene.props!.onQualityChange!("tinggi"))
+      await act(async () => scene.props!.onLiveChange!(true))
+      await vi.waitFor(() =>
+        expect(handle.react).toHaveBeenCalledWith("lambai")
+      )
+      expect(handle.react).toHaveBeenCalledTimes(1)
     })
   })
 })

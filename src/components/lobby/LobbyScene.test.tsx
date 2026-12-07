@@ -218,6 +218,8 @@ describe("LobbyScene", () => {
         perform: vi.fn((_id: string) => Promise.resolve()),
         skip: vi.fn(),
         pick: vi.fn(() => null as HotspotId | null),
+        react: vi.fn(),
+        tapsAnda: vi.fn(() => false),
         setHighlight: vi.fn(),
         playMoments: vi.fn(),
         playIntro: vi.fn(() => Promise.resolve()),
@@ -360,6 +362,18 @@ describe("LobbyScene", () => {
         expect(onTap).toHaveBeenCalledWith(null)
       })
 
+      it("a tap on Anda waves and taps nowhere", async () => {
+        const onTap = vi.fn()
+        const { stage } = await goLiveWith({ onTap })
+        stage.tapsAnda.mockReturnValue(true)
+        const canvasEl = screen.getByTestId("lobby-canvas")
+        down(canvasEl, 300, 300)
+        up(canvasEl, 300, 300)
+        expect(stage.react).toHaveBeenCalledWith("lambai")
+        expect(onTap).toHaveBeenLastCalledWith(null)
+        expect(stage.pick).not.toHaveBeenCalled()
+      })
+
       it("takes a drag of 10 px or more as the camera, not a tap", async () => {
         const onTap = vi.fn()
         const onCameraGesture = vi.fn()
@@ -459,6 +473,8 @@ describe("LobbyScene", () => {
           andaAt: vi.fn((): [number, number] => [1, 2]),
           dispose: vi.fn(),
           pick: vi.fn(() => null),
+          react: vi.fn(),
+          tapsAnda: vi.fn(() => false),
           setHighlight: vi.fn(),
         }
         act(() => {
@@ -650,6 +666,8 @@ describe("LobbyScene", () => {
           perform: vi.fn(() => Promise.resolve()),
           skip: vi.fn(),
           pick: vi.fn(() => null),
+          react: vi.fn(),
+          tapsAnda: vi.fn(() => false),
           setHighlight: vi.fn(),
           playMoments: vi.fn(),
           playIntro: vi.fn(() => Promise.resolve()),
@@ -729,6 +747,16 @@ describe("LobbyScene", () => {
         update({ allow3d: false })
         act(() => vi.advanceTimersByTime(600))
         expect(stage.playMoments).not.toHaveBeenCalled()
+      })
+
+      it("holds a reaction until the room has faded in", async () => {
+        vi.useFakeTimers()
+        const { stage, ref } = await goLive()
+        ref.current?.react("lambai")
+        expect(stage.react).not.toHaveBeenCalled()
+        act(() => vi.advanceTimersByTime(600))
+        expect(stage.react).toHaveBeenCalledWith("lambai")
+        vi.useRealTimers()
       })
 
       it("holds the intro until the room has faded in, and resolves after the stage's own", async () => {
@@ -840,6 +868,8 @@ describe("LobbyScene", () => {
             perform: vi.fn(() => Promise.resolve()),
             skip: vi.fn(),
             pick: vi.fn(() => null),
+            react: vi.fn(),
+            tapsAnda: vi.fn(() => false),
             setHighlight: vi.fn(),
             playMoments: vi.fn(),
             playIntro: vi.fn(() => Promise.resolve()),

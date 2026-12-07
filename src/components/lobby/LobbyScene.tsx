@@ -17,6 +17,7 @@ import { LobbyStill, STILL_SIZE, STILL_VIEW } from "./LobbyStill"
 import type { HotspotModel } from "./lobby-data"
 import type { RoomChange, RoomSnapshot } from "./room-memory"
 import { NEUTRAL_SIGNALS, type RoomSignals } from "./room-signals"
+import { type Reaction, holdReaction } from "./scene/gestures"
 import { type HotspotId, type Point2, spotOf } from "./scene/layout"
 import { anchorOf } from "./scene/pick-volumes"
 import {
@@ -59,6 +60,8 @@ export type LobbySceneHandle = {
    * it has faded in; nothing without a live 3D scene.
    */
   playMoments: (from: RoomSnapshot, changes: ReadonlyArray<RoomChange>) => void
+  /** A wave or a hop (spec 3H lanjutan §3.3), once the room has faded in; nothing without a live 3D scene. */
+  react: (id: Reaction) => void
   /** The exterior intro (spec 3H §4.1); resolves when it is over, at once without a live 3D scene. */
   playIntro: () => Promise<void>
   /** Ends the intro at once. */
@@ -223,6 +226,8 @@ export function LobbyScene({
     from: RoomSnapshot
     changes: ReadonlyArray<RoomChange>
   } | null>(null)
+  /** A reaction asked for while the room fades in: plays once it is in full view. */
+  const waitingReaction = useRef<Reaction | null>(null)
   /**
    * The intro asked for while the room fades in: the still image is still on
    * screen, so it starts once the room is in full view (spec 3H §4.1). `settle`
@@ -244,6 +249,11 @@ export function LobbyScene({
     if (waiting && live) {
       stageRef.current?.playMoments(waiting.from, waiting.changes)
     }
+    const reaction = waitingReaction.current
+    waitingReaction.current = null
+    if (reaction && live) {
+      stageRef.current?.react(reaction)
+    }
     const intro = waitingIntro.current
     waitingIntro.current = null
     if (intro) {
@@ -259,6 +269,7 @@ export function LobbyScene({
   // A scene that goes ends the intro it was holding.
   useEffect(
     () => () => {
+      waitingReaction.current = null
       const waiting = waitingIntro.current
       waitingIntro.current = null
       waiting?.settle()
@@ -281,6 +292,14 @@ export function LobbyScene({
       if (!live) return
       if (fading) waitingMoments.current = { from, changes }
       else stageRef.current?.playMoments(from, changes)
+    },
+    react: (id) => {
+      if (!live) return
+      if (fading) {
+        waitingReaction.current = holdReaction(waitingReaction.current, id)
+      } else {
+        stageRef.current?.react(id)
+      }
     },
     playIntro: () => {
       if (!live) return Promise.resolve()
@@ -402,7 +421,10 @@ export function LobbyScene({
     frame.id = requestAnimationFrame(() => {
       if (hoverFrame.current === frame) hoverFrame.current = null
       const at = hoverAt.current
-      const id = at ? (stageRef.current?.pick(at.x, at.y) ?? null) : null
+      const id =
+        at && !stageRef.current?.tapsAnda(at.x, at.y)
+          ? (stageRef.current?.pick(at.x, at.y) ?? null)
+          : null
       setHover(at && id ? { id, x: at.x, y: at.y } : null)
     })
   }
@@ -413,6 +435,12 @@ export function LobbyScene({
     }
     const hit = tracker.current.up(sample(event))
     if (!hit) return
+    // A tap on Anda waves; it taps no place (spec 3H lanjutan §3.5).
+    if (live && stageRef.current?.tapsAnda(hit.x, hit.y)) {
+      stageRef.current.react("lambai")
+      onTap?.(null)
+      return
+    }
     // Without a live camera (the still image) a tap on empty space is just "nowhere".
     onTap?.(live ? (stageRef.current?.pick(hit.x, hit.y) ?? null) : null)
   }
