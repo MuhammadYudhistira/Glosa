@@ -6,10 +6,18 @@ import {
   POSES,
   WALK_MAX_SECONDS,
   WALK_SPEED,
+  facingOf,
 } from "./activities"
+import { createSchedule, seeded } from "./gesture-schedule"
 import { createKit } from "./kit"
-import { ANDA_START, type Point2 } from "./layout"
-import { createMotion, endActivityOnPause, gait, handAway } from "./motion"
+import { ANDA_START, type Point2, spotOf } from "./layout"
+import {
+  type Motion,
+  createMotion,
+  endActivityOnPause,
+  gait,
+  handAway,
+} from "./motion"
 import { buildPeople } from "./people"
 import { TURN_SPEED } from "./steer"
 
@@ -504,5 +512,120 @@ describe("the scarf and the robe swing (spec 3H lanjutan §3.1)", () => {
     expect(people.anda.head.rotation.x).toBeCloseTo(0.06)
     gait(people.anda, null)
     expect(people.anda.head.rotation.x).toBe(0)
+  })
+})
+
+const fresh = (seed = 1) => {
+  const people = buildPeople(createKit(new THREE.Scene()), [4.6, 6.2])
+  const motion = createMotion(people, {}, createSchedule(seeded(seed)))
+  return { people, motion, anda: people.anda }
+}
+const runFor = (motion: Motion, from: number, seconds: number, dt = 1 / 30) => {
+  let t = from
+  for (; t < from + seconds; t += dt) motion.update(t, dt)
+  return t
+}
+
+describe("blinking and looking (spec 3H lanjutan §3.1)", () => {
+  it("blinks with the ambient motion on, never with it off", () => {
+    const { motion, anda } = fresh()
+    motion.setAmbient(true)
+    let shut = 0
+    let t = 0
+    for (; t < 20; t += 1 / 30) {
+      motion.update(t, 1 / 30)
+      if (anda.eyes[0].scale.y < 0.5) shut++
+    }
+    expect(shut).toBeGreaterThan(0)
+    motion.setAmbient(false)
+    for (; t < 40; t += 1 / 30) {
+      motion.update(t, 1 / 30)
+      expect(anda.eyes[0].scale.y).toBe(1)
+    }
+  })
+  it("turns the head toward the place Anda stands by, within ±0.8 rad", () => {
+    const { motion, anda } = fresh()
+    motion.setAmbient(true)
+    const stand = spotOf("katalog").stand
+    motion.walkTo(stand, true)
+    anda.root.rotation.y = 0
+    runFor(motion, 0, 2)
+    const [fx, fz] = facingOf("katalog")
+    const want = Math.atan2(fx - stand[0], fz - stand[1])
+    const expected = Math.max(
+      -0.8,
+      Math.min(0.8, Math.atan2(Math.sin(want), Math.cos(want)))
+    )
+    expect(anda.head.rotation.y).toBeCloseTo(expected, 1)
+  })
+})
+
+describe("fidgets (spec 3H lanjutan §3.2)", () => {
+  it("plays one 10 to 20 s into standing idle, with the ambient motion on", () => {
+    const { motion, anda } = fresh(5)
+    motion.setAmbient(true)
+    let moved = false
+    let t = 0
+    for (; t < 22; t += 1 / 30) {
+      motion.update(t, 1 / 30)
+      const z = anda.arms.map((a) => a.rotation.z)
+      const x = anda.arms.map((a) => a.rotation.x)
+      if (
+        Math.abs(x[0]) + Math.abs(x[1]) > 0.3 ||
+        Math.abs(anda.head.rotation.y) > 0.4 ||
+        Math.abs(z[0] + 0.07) > 0.2 ||
+        Math.abs(z[1] - 0.07) > 0.2
+      ) {
+        moved = true
+      }
+    }
+    expect(moved).toBe(true)
+  })
+  it("plays none with the ambient motion off", () => {
+    const { motion, anda } = fresh(5)
+    runFor(motion, 0, 40)
+    expect(anda.arms[1].rotation.z).toBeCloseTo(0.07)
+    expect(anda.arms[1].rotation.x).toBeCloseTo(0)
+  })
+  it("fades out within 0.2 s once Anda walks", () => {
+    const { motion, anda } = fresh(5)
+    motion.setAmbient(true)
+    expect(motion.react("lambai")).toBe(true)
+    const t = runFor(motion, 0, 0.5)
+    motion.drive([-1, 0], 1)
+    runFor(motion, t, 0.25)
+    expect(anda.arms[1].rotation.z).toBeCloseTo(0.07, 1)
+  })
+})
+
+describe("reactions (spec 3H lanjutan §3.3)", () => {
+  it("waves at rendah too (the ambient motion off), and keeps the stage drawing while it does", () => {
+    const { motion, anda } = fresh()
+    expect(motion.react("lambai")).toBe(true)
+    expect(motion.busy()).toBe(true)
+    runFor(motion, 0, 0.9)
+    expect(anda.arms[1].rotation.z).toBeGreaterThan(2)
+    runFor(motion, 0.9, 1.2)
+    expect(motion.busy()).toBe(false)
+    expect(anda.arms[1].rotation.z).toBeCloseTo(0.07)
+  })
+  it("ignores a reaction while walking, driven, acting or posed", () => {
+    const { motion } = fresh()
+    motion.drive([1, 0], 1)
+    expect(motion.react("lambai")).toBe(false)
+    motion.drive(null, 0)
+    void motion.perform("ambil-buku", facingOf("rak"), null, "rak")
+    expect(motion.react("lompat")).toBe(false)
+    motion.skip()
+    // In the activity's pose (actFrom kept): still no reaction.
+    expect(motion.react("lambai")).toBe(false)
+  })
+  it("shuts the eyes in a smile through the hop", () => {
+    const { motion, anda } = fresh()
+    motion.react("lompat")
+    runFor(motion, 0, 0.6)
+    expect(anda.happyEyes[0].visible).toBe(true)
+    runFor(motion, 0.6, 1)
+    expect(anda.happyEyes[0].visible).toBe(false)
   })
 })

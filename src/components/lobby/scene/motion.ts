@@ -5,10 +5,20 @@ import {
   STAND,
   WALK_SPEED,
   breath,
+  facingOf,
   idleLook,
   poseAt,
   walkSpeed,
 } from "./activities"
+import { type Schedule, createSchedule } from "./gesture-schedule"
+import {
+  GESTURE_SECONDS,
+  type GestureId,
+  type Reaction,
+  ZERO,
+  applyGesture,
+  gesturePose,
+} from "./gestures"
 import {
   ANDA_RADIUS,
   type HotspotId,
@@ -18,7 +28,7 @@ import {
 } from "./layout"
 import { type Figure, type People, applyPose, drapeRobe } from "./people"
 import { RUN_START, type Run, finishRun, stepRun } from "./run"
-import { TURN_SPEED, steerStep } from "./steer"
+import { NEAR_PLACE_M, TURN_SPEED, nearestPlace, steerStep } from "./steer"
 import {
   REST,
   type Spring,
@@ -156,8 +166,13 @@ export type Motion = {
   rest: () => void
   /** Whether a run is on its way or acting (the stage keeps drawing until it ends). */
   acting: () => boolean
-  /** Something of Anda still moves on its own: the scarf and the robe settling (and, from Task 6, a reaction). The stage keeps drawing. */
+  /** Something of Anda still moves on its own: the scarf and the robe settling, or a reaction under way. The stage keeps drawing. */
   busy: () => boolean
+  /**
+   * A wave or a hop (spec 3H lanjutan §3.3), standing idle only: true when it
+   * starts; ignored on the way, driven, or in an activity or its pose.
+   */
+  react: (id: Reaction) => boolean
   /**
    * The ambient motion (spec 3H tambahan §2.2): while on, Anda breathes and
    * glances aside when standing idle; off, both stop.
@@ -181,7 +196,11 @@ export type MotionHooks = {
 }
 
 /** The study's light animation: Anda walking and doing the hotspots' activities (spec 3F §3.1, §4A.1); the ring stays still (§3.6). */
-export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
+export function createMotion(
+  people: People,
+  hooks: MotionHooks = {},
+  schedule: Schedule = createSchedule()
+): Motion {
   const figure = people.anda
   const root = figure.root
   const chestY = figure.chest.position.y
@@ -212,6 +231,17 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
   let stepPhase: number | null = null
   let scarf: [Spring, Spring] = [REST, REST]
   let robe: Spring = REST
+  /** The gesture under way: which, when it began, and when it began to fade (interrupted); null: none. */
+  let gesture: { id: GestureId; start: number; fadeAt: number | null } | null =
+    null
+  /** The head's turn toward a place, eased (spec 3H lanjutan §3.1). */
+  let lookYaw = 0
+  /** The last update's time, for a reaction asked between frames. */
+  let now = 0
+  const FADE_SECONDS = 0.2
+  const LOOK_MAX = 0.8
+  const LOOK_RATE = 4
+  const isReaction = (id: GestureId) => id === "lambai" || id === "lompat"
 
   /** Turns Anda along leg `i` of the route, unless it has no length. */
   function face(i: number) {
@@ -355,15 +385,85 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
   }
   const swinging = () => !atRest(scarf[0]) || !atRest(scarf[1]) || !atRest(robe)
 
+  /** The head toward the place Anda stands by, else the idle glance (spec 3H lanjutan §3.1). */
+  function look(t: number, dt: number, still: boolean) {
+    if (!ambient || !still) {
+      lookYaw = 0
+      figure.head.rotation.y = 0
+      return
+    }
+    const nearby = nearestPlace(
+      [root.position.x, root.position.z],
+      NEAR_PLACE_M
+    )
+    if (nearby) {
+      const [fx, fz] = facingOf(nearby)
+      const world = Math.atan2(fx - root.position.x, fz - root.position.z)
+      const turn = world - root.rotation.y
+      const short = Math.atan2(Math.sin(turn), Math.cos(turn))
+      const target = Math.max(-LOOK_MAX, Math.min(LOOK_MAX, short))
+      lookYaw += (target - lookYaw) * Math.min(1, dt * LOOK_RATE)
+      figure.head.rotation.y = lookYaw
+      return
+    }
+    lookYaw += (0 - lookYaw) * Math.min(1, dt * LOOK_RATE)
+    figure.head.rotation.y = lookYaw + idleLook(t)
+  }
+
+  /** Starts a fidget when due, fades one out when Anda moves, and adds the one under way. */
+  function gestureStep(t: number, still: boolean) {
+    const free = ambient && still && gesture === null
+    const fidget = schedule.fidget(t, ambient && still)
+    if (free && fidget) gesture = { id: fidget, start: t, fadeAt: null }
+    if (!gesture) {
+      applyGesture(figure, ZERO, 1)
+      return
+    }
+    if (!still && gesture.fadeAt === null) gesture.fadeAt = t
+    const u = (t - gesture.start) / GESTURE_SECONDS[gesture.id]
+    const weight =
+      gesture.fadeAt === null
+        ? 1
+        : Math.max(0, 1 - (t - gesture.fadeAt) / FADE_SECONDS)
+    if (u >= 1 || weight <= 0) {
+      gesture = null
+      applyGesture(figure, ZERO, 1)
+      return
+    }
+    applyGesture(figure, gesturePose(gesture.id, u), weight)
+  }
+
+  /** The eyes: a blink now and then with the ambient motion, not while smiling. */
+  function face(t: number) {
+    const shut = ambient && schedule.blink(t) && figure.eyes[0].visible
+    for (const eye of figure.eyes) eye.scale.y = shut ? 0.1 : 1
+  }
+
+  function react(id: Reaction): boolean {
+    const running = run !== null && run.phase !== "done"
+    if (route.length > 0 || actFrom !== null || driven !== null || running) {
+      return false
+    }
+    gesture = { id, start: now, fadeAt: null }
+    return true
+  }
+
   function update(t: number, dt: number) {
+    now = t
     stepPhase = null
     walk(t, dt)
     play(dt)
     driveStep(t, dt)
-    // Breathing and glancing: only standing idle, never on the way, driven or in a pose.
-    const still = route.length === 0 && actFrom === null && driven === null
     const running = run !== null && run.phase !== "done"
-    idle(figure, chestY, t, ambient && still && !running)
+    // Standing idle: not on the way, not driven, not in an activity's pose.
+    const still =
+      route.length === 0 && actFrom === null && driven === null && !running
+    // A clean base each frame while standing: the gestures add to it.
+    if (still) applyPose(figure, STAND)
+    idle(figure, chestY, t, ambient && still)
+    look(t, dt, still)
+    gestureStep(t, still)
+    face(t)
     swing(dt)
   }
 
@@ -539,14 +639,26 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
     skip,
     rest,
     acting: () => run !== null && run.phase !== "done",
-    busy: () => swinging(),
+    busy: () =>
+      gesture !== null && isReaction(gesture.id) ? true : swinging(),
+    react,
     drive,
     driving: () => driven !== null,
     at: () => [root.position.x, root.position.z],
     setAmbient(on) {
       ambient = on
       // Off at once: the loop may stop before the next update.
-      if (!on) idle(figure, chestY, 0, false)
+      if (!on) {
+        lookYaw = 0
+        if (gesture && !isReaction(gesture.id)) gesture = null
+        const running = run !== null && run.phase !== "done"
+        const still =
+          route.length === 0 && actFrom === null && driven === null && !running
+        if (still && !gesture) applyPose(figure, STAND)
+        idle(figure, chestY, 0, false)
+        if (!gesture) applyGesture(figure, ZERO, 1)
+        for (const eye of figure.eyes) eye.scale.y = 1
+      }
     },
   }
 }
