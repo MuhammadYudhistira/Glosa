@@ -20,6 +20,14 @@ import { type Figure, type People, applyPose, drapeRobe } from "./people"
 import { RUN_START, type Run, finishRun, stepRun } from "./run"
 import { TURN_SPEED, steerStep } from "./steer"
 import {
+  REST,
+  type Spring,
+  atRest,
+  robeTarget,
+  scarfTarget,
+  springStep,
+} from "./sway"
+import {
   type Box2,
   advance,
   findPath,
@@ -31,6 +39,8 @@ import {
 /** How fast the stride swings, in radians per second. */
 const CADENCE = 9
 const BOB = 0.03
+/** The head nods with each step (spec 3H lanjutan §3.1). */
+const NOD = 0.06
 const SWAY = (4 * Math.PI) / 180
 
 /** How far the legs swing either way at full stride, and the arms with them. */
@@ -68,6 +78,9 @@ export function gait(figure: Figure, phase: number | null) {
   figure.body.position.y = phase === null ? 0 : BOB * Math.cos(2 * phase)
   figure.body.rotation.z = sway
   figure.chest.rotation.z = -sway
+  figure.torso.rotation.x = 0
+  figure.head.rotation.z = 0
+  figure.head.rotation.x = phase === null ? 0 : NOD * Math.cos(2 * phase)
   stride(figure, phase === null ? 0 : Math.sin(phase) * LEG_SWING)
   drapeRobe(figure)
 }
@@ -143,6 +156,8 @@ export type Motion = {
   rest: () => void
   /** Whether a run is on its way or acting (the stage keeps drawing until it ends). */
   acting: () => boolean
+  /** Something of Anda still moves on its own: the scarf and the robe settling (and, from Task 6, a reaction). The stage keeps drawing. */
+  busy: () => boolean
   /**
    * The ambient motion (spec 3H tambahan §2.2): while on, Anda breathes and
    * glances aside when standing idle; off, both stop.
@@ -193,6 +208,10 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
   /** Standing up from the activity's pose before walking: seconds left, and which pose. */
   let standUp = 0
   let standFrom: ActivityId | null = null
+  /** Stride phase this frame, or null when not walking: drives the scarf and robe springs. */
+  let stepPhase: number | null = null
+  let scarf: [Spring, Spring] = [REST, REST]
+  let robe: Spring = REST
 
   /** Turns Anda along leg `i` of the route, unless it has no length. */
   function face(i: number) {
@@ -222,7 +241,8 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
     }
     root.position.set(step.at[0], 0, step.at[1])
     face(leg)
-    gait(figure, t * CADENCE)
+    stepPhase = t * CADENCE
+    gait(figure, stepPhase)
   }
 
   /** Resolves the run's promise, once. */
@@ -311,10 +331,32 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
     root.rotation.y += Math.max(-most, Math.min(most, short))
     root.scale.x = 1
     const moved = next[0] !== at[0] || next[1] !== at[1]
-    gait(figure, moved ? t * CADENCE : null)
+    stepPhase = moved ? t * CADENCE : null
+    gait(figure, stepPhase)
   }
 
+  /** The scarf's ends and the robe trail the walk and settle after it (spec 3H lanjutan §3.1). */
+  function swing(dt: number) {
+    scarf = [
+      springStep(scarf[0], scarfTarget(stepPhase, 0), dt),
+      springStep(scarf[1], scarfTarget(stepPhase, 1), dt),
+    ]
+    robe = springStep(robe, robeTarget(stepPhase), dt)
+    drapeRobe(figure)
+    figure.scarfEnds[0].rotation.x = scarf[0].x
+    figure.scarfEnds[1].rotation.x = scarf[1].x
+    for (const panel of [
+      figure.robe.left,
+      figure.robe.right,
+      figure.robe.back,
+    ]) {
+      panel.rotation.x += robe.x
+    }
+  }
+  const swinging = () => !atRest(scarf[0]) || !atRest(scarf[1]) || !atRest(robe)
+
   function update(t: number, dt: number) {
+    stepPhase = null
     walk(t, dt)
     play(dt)
     driveStep(t, dt)
@@ -322,6 +364,7 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
     const still = route.length === 0 && actFrom === null && driven === null
     const running = run !== null && run.phase !== "done"
     idle(figure, chestY, t, ambient && still && !running)
+    swing(dt)
   }
 
   function rest() {
@@ -496,6 +539,7 @@ export function createMotion(people: People, hooks: MotionHooks = {}): Motion {
     skip,
     rest,
     acting: () => run !== null && run.phase !== "done",
+    busy: () => swinging(),
     drive,
     driving: () => driven !== null,
     at: () => [root.position.x, root.position.z],

@@ -597,7 +597,7 @@ function buildStage(
       blending: blend < 1,
       measuring,
       decor: false,
-      acting: motion.acting(),
+      acting: motion.acting() || motion.busy(),
       // The intro is a moment too: it runs frame after frame (not when held).
       moment:
         moment !== null ||

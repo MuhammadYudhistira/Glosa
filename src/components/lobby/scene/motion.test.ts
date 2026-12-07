@@ -9,7 +9,7 @@ import {
 } from "./activities"
 import { createKit } from "./kit"
 import { ANDA_START, type Point2 } from "./layout"
-import { createMotion, endActivityOnPause, handAway } from "./motion"
+import { createMotion, endActivityOnPause, gait, handAway } from "./motion"
 import { buildPeople } from "./people"
 import { TURN_SPEED } from "./steer"
 
@@ -481,5 +481,28 @@ describe("motion: driven by the keys or the stick (spec 3H tambahan §3.4, §3.5
     expect(motion.walking()).toBe(false)
     expect(built.anda.root.rotation.y).toBe(1.2)
     expect(built.anda.head.rotation.y).toBe(0.3)
+  })
+})
+
+describe("the scarf and the robe swing (spec 3H lanjutan §3.1)", () => {
+  it("trail while walking, then settle once Anda stops", () => {
+    const people = buildPeople(createKit(new THREE.Scene()), [4.6, 6.2])
+    const motion = createMotion(people)
+    motion.drive([-1, 0], 1)
+    let t = 0
+    for (let i = 0; i < 60; i++) motion.update((t += 1 / 60), 1 / 60)
+    expect(people.anda.scarfEnds[0].rotation.x).toBeLessThan(-0.1)
+    expect(motion.busy()).toBe(true)
+    motion.drive(null, 0)
+    for (let i = 0; i < 240; i++) motion.update((t += 1 / 60), 1 / 60)
+    expect(people.anda.scarfEnds[0].rotation.x).toBeCloseTo(0, 2)
+    expect(motion.busy()).toBe(false)
+  })
+  it("nods the head with the step", () => {
+    const people = buildPeople(createKit(new THREE.Scene()), [4.6, 6.2])
+    gait(people.anda, 0)
+    expect(people.anda.head.rotation.x).toBeCloseTo(0.06)
+    gait(people.anda, null)
+    expect(people.anda.head.rotation.x).toBe(0)
   })
 })
