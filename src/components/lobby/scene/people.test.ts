@@ -2,7 +2,7 @@ import * as THREE from "three"
 import { beforeAll, describe, expect, it } from "vitest"
 import { stubCanvas } from "@/test/canvas"
 import { createKit } from "./kit"
-import { FIGURE_HEIGHT, buildPeople } from "./people"
+import { DEFAULT_LOOK, FIGURE_HEIGHT, buildPeople } from "./people"
 
 /** The box around what shows: Box3.setFromObject counts hidden objects too. */
 function visibleBox(root: THREE.Object3D): THREE.Box3 {
@@ -50,7 +50,7 @@ describe("Anda, an adult in proportion (spec 3H tambahan §2.1)", () => {
     expect(anda.elbows[1].children).toContain(anda.hand)
   })
 
-  it("is made of at most 40 meshes (ring and held things aside)", () => {
+  it("is made of at most 60 meshes (ring and held things aside)", () => {
     const { anda, ring, held } = build()
     const skip = new Set<THREE.Object3D>([ring, ...Object.values(held)])
     let meshes = 0
@@ -60,6 +60,81 @@ describe("Anda, an adult in proportion (spec 3H tambahan §2.1)", () => {
       o.children.forEach(count)
     }
     count(anda.root)
-    expect(meshes).toBeLessThanOrEqual(40)
+    expect(meshes).toBeLessThanOrEqual(60)
+  })
+})
+
+describe("Anda's look and face (spec 3H lanjutan §2.1, §2.2)", () => {
+  beforeAll(() => stubCanvas())
+  const build = () => buildPeople(createKit(new THREE.Scene()), [4, 4])
+
+  it("keeps the default look's colours", () => {
+    expect(DEFAULT_LOOK).toEqual({
+      skin: "#e2a982",
+      hair: "#4a2e1f",
+      eyes: "#2a1a12",
+      robe: "#1d2a4a",
+      lining: "#d29a2e",
+      vest: "#5b5a66",
+      shirt: "#efe6d4",
+      tie: "#1d2a4a",
+      tieStripe: "#e0a93a",
+      scarf: "#e0a93a",
+      scarfStripe: "#1d2a4a",
+      trousers: "#2e2f3a",
+      shoes: "#2a1f1a",
+      sole: "#6a5442",
+      gold: "#d8b45a",
+      glasses: true,
+    })
+  })
+
+  it("has two eyes that can shut, each with a white glint", () => {
+    const { anda } = build()
+    expect(anda.eyes).toHaveLength(2)
+    for (const eye of anda.eyes) {
+      const glint = eye.children.find(
+        (o) =>
+          o instanceof THREE.Mesh &&
+          o.material instanceof THREE.MeshBasicMaterial
+      )
+      expect(glint).toBeDefined()
+      expect(eye.scale.y).toBe(1)
+    }
+  })
+
+  it("keeps the smiling eyes hidden, and has a mouth", () => {
+    const { anda } = build()
+    expect(anda.happyEyes).toHaveLength(2)
+    for (const arc of anda.happyEyes) expect(arc.visible).toBe(false)
+    expect(anda.mouth).toBeInstanceOf(THREE.Mesh)
+  })
+
+  it("casts no shadow from the face's small parts", () => {
+    const { anda } = build()
+    const small = [
+      ...anda.eyes.flatMap((eye) => eye.children),
+      ...anda.happyEyes,
+      anda.mouth,
+    ]
+    for (const part of small) expect(part.castShadow).toBe(false)
+  })
+
+  it("takes another look's colours", () => {
+    const people = buildPeople(createKit(new THREE.Scene()), [4, 4], {
+      ...DEFAULT_LOOK,
+      hair: "#aa0000",
+    })
+    let red = 0
+    people.anda.head.traverse((o) => {
+      if (
+        o instanceof THREE.Mesh &&
+        o.material instanceof THREE.MeshStandardMaterial &&
+        o.material.color.getHexString() === "aa0000"
+      ) {
+        red++
+      }
+    })
+    expect(red).toBeGreaterThan(3)
   })
 })

@@ -4,16 +4,45 @@ import type { Kit } from "./kit"
 import type { Point2 } from "./layout"
 import { type Held, buildHeld } from "./props"
 
-/** Anda's look (spec 3H tambahan §2.1): a long warm cardigan over a pale collared shirt, dark trousers. */
-const LOOK = {
+/** Anda's colours and options (spec 3H lanjutan §2.1): what a shop item will one day swap. */
+export type AndaLook = {
+  skin: string
+  hair: string
+  eyes: string
+  robe: string
+  lining: string
+  vest: string
+  shirt: string
+  tie: string
+  tieStripe: string
+  scarf: string
+  scarfStripe: string
+  trousers: string
+  shoes: string
+  sole: string
+  gold: string
+  glasses: boolean
+}
+
+/** The academy robe in Glosa's colours: night blue, mustard lining and scarf. */
+export const DEFAULT_LOOK: AndaLook = {
   skin: "#e2a982",
   hair: "#4a2e1f",
-  cardigan: "#b5654a",
-  shirt: "#efe6d4",
-  trousers: "#3b3440",
-  shoes: "#2a1f1a",
   eyes: "#2a1a12",
-} as const
+  robe: "#1d2a4a",
+  lining: "#d29a2e",
+  vest: "#5b5a66",
+  shirt: "#efe6d4",
+  tie: "#1d2a4a",
+  tieStripe: "#e0a93a",
+  scarf: "#e0a93a",
+  scarfStripe: "#1d2a4a",
+  trousers: "#2e2f3a",
+  shoes: "#2a1f1a",
+  sole: "#6a5442",
+  gold: "#d8b45a",
+  glasses: true,
+}
 
 /** Anda's height in metres, from the soles to the top of the hair. */
 export const FIGURE_HEIGHT = 1.7
@@ -39,6 +68,12 @@ export type Figure = {
   head: THREE.Group
   /** At the end of `elbows[1]`: what Anda holds hangs here. */
   hand: THREE.Group
+  /** The open eyes: [left, right]; their `scale.y` shuts them to blink. */
+  eyes: Array<THREE.Group>
+  /** The eyes shut in a smile: [left, right], hidden until Anda is happy. */
+  happyEyes: Array<THREE.Mesh>
+  /** The mouth, a small arc: its `scale` widens the smile. */
+  mouth: THREE.Mesh
 }
 export type People = {
   anda: Figure
@@ -144,26 +179,31 @@ function skirtHalf(front: boolean): THREE.BufferGeometry {
  * style: 1.70 m tall, the head a seventh of it, jointed at the hips, knees,
  * shoulders and elbows for the walk and the activities, facing +Z.
  */
-function anda(kit: Kit): Figure {
+function anda(kit: Kit, look: AndaLook): Figure {
   const root = new THREE.Group()
   const body = new THREE.Group()
   root.add(body)
-  const cloth = kit.mat(LOOK.cardigan, { side: THREE.DoubleSide })
+  const cloth = kit.mat(look.robe, { side: THREE.DoubleSide })
 
   const legs = [-1, 1].map((side) => {
     const hip = new THREE.Group()
     hip.position.set(side * 0.08, HIP_Y, 0)
     body.add(hip)
-    kit.mesh(capsule(0.064, THIGH - 0.12), LOOK.trousers, 0, -0.2, 0, {
+    kit.mesh(capsule(0.064, THIGH - 0.12), look.trousers, 0, -0.2, 0, {
       parent: hip,
     })
     const knee = new THREE.Group()
     knee.position.set(0, -THIGH, 0)
     hip.add(knee)
-    kit.mesh(capsule(0.054, 0.3), LOOK.trousers, 0, -0.2, 0, { parent: knee })
-    kit.block(0.1, 0.08, 0.25, LOOK.shoes, 0, -SHIN, 0.045, {
+    kit.mesh(capsule(0.054, 0.3), look.trousers, 0, -0.2, 0, { parent: knee })
+    kit.block(0.1, 0.08, 0.25, look.shoes, 0, -SHIN, 0.045, {
       parent: knee,
       r: 0.035,
+    })
+    // The sole: a little wider than the shoe, on the floor (blocks stand on y).
+    kit.block(0.106, 0.025, 0.26, look.sole, 0, -SHIN, 0.045, {
+      parent: knee,
+      r: 0.01,
     })
     return { hip, knee }
   })
@@ -172,7 +212,7 @@ function anda(kit: Kit): Figure {
   const torso = new THREE.Group()
   torso.position.y = HIP_Y
   body.add(torso)
-  kit.block(0.26, 0.14, 0.16, LOOK.trousers, 0, -0.1, 0, {
+  kit.block(0.26, 0.14, 0.16, look.trousers, 0, -0.1, 0, {
     parent: torso,
     r: 0.06,
   })
@@ -193,14 +233,14 @@ function anda(kit: Kit): Figure {
   const chest = new THREE.Group()
   chest.position.y = CHEST_Y
   torso.add(chest)
-  kit.mesh(chestShape(), LOOK.cardigan, 0, 0, 0, { parent: chest })
+  kit.mesh(chestShape(), look.robe, 0, 0, 0, { parent: chest })
   // The shirt in the cardigan's V, and its collar.
   kit.mesh(
     new THREE.ConeGeometry(0.075, 0.17, 3)
       .rotateX(Math.PI)
       .rotateY(Math.PI)
       .scale(1, 1, 0.3),
-    LOOK.shirt,
+    look.shirt,
     0,
     0.345,
     0.108,
@@ -208,7 +248,7 @@ function anda(kit: Kit): Figure {
   )
   kit.mesh(
     new THREE.TorusGeometry(0.058, 0.02, 8, 20).rotateX(Math.PI / 2 - 0.25),
-    LOOK.shirt,
+    look.shirt,
     0,
     0.44,
     0.012,
@@ -216,7 +256,7 @@ function anda(kit: Kit): Figure {
   )
   kit.mesh(
     new THREE.CylinderGeometry(0.044, 0.048, 0.12, 12),
-    LOOK.skin,
+    look.skin,
     0,
     0.48,
     0,
@@ -228,22 +268,32 @@ function anda(kit: Kit): Figure {
     shoulder.position.set(side * SHOULDER_X, SHOULDER_Y, 0)
     shoulder.rotation.z = side * ARM_SPLAY
     chest.add(shoulder)
-    kit.mesh(capsule(0.047, UPPER_ARM - 0.08), LOOK.cardigan, 0, -0.15, 0, {
+    kit.mesh(capsule(0.047, UPPER_ARM - 0.08), look.robe, 0, -0.15, 0, {
       parent: shoulder,
     })
     return shoulder
   })
-  const elbows = arms.map((shoulder) => {
+  const elbows = arms.map((shoulder, i) => {
+    const side = i === 0 ? -1 : 1
     const elbow = new THREE.Group()
     elbow.position.y = -UPPER_ARM
     shoulder.add(elbow)
-    kit.mesh(capsule(0.042, 0.17), LOOK.cardigan, 0, -0.12, 0, {
+    kit.mesh(capsule(0.042, 0.17), look.robe, 0, -0.12, 0, {
       parent: elbow,
     })
-    kit.block(0.055, 0.1, 0.04, LOOK.skin, 0, -FOREARM - 0.045, 0, {
+    kit.block(0.055, 0.1, 0.04, look.skin, 0, -FOREARM - 0.045, 0, {
       parent: elbow,
       r: 0.018,
     })
+    // The thumb, on the hand's inner side.
+    kit.mesh(
+      capsule(0.012, 0.03).rotateZ(side * -0.5),
+      look.skin,
+      side * -0.03,
+      -FOREARM - 0.03,
+      0.012,
+      { parent: elbow, cast: false }
+    )
     return elbow
   })
   const hand = new THREE.Group()
@@ -254,7 +304,7 @@ function anda(kit: Kit): Figure {
   const head = new THREE.Group()
   head.position.y = 0.49
   chest.add(head)
-  kit.mesh(egg(0.106, 0.122, 0.114), LOOK.skin, 0, 0.115, 0.012, {
+  kit.mesh(egg(0.106, 0.122, 0.114), look.skin, 0, 0.115, 0.012, {
     parent: head,
   })
   // Hair with some volume, short to mid-length: over the crown, the back and
@@ -263,23 +313,23 @@ function anda(kit: Kit): Figure {
     new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.56)
       .scale(0.116, 0.126, 0.124)
       .rotateX(-0.3),
-    LOOK.hair,
+    look.hair,
     0,
     0.125,
     -0.004,
     { parent: head }
   )
-  kit.mesh(egg(0.102, 0.1, 0.085), LOOK.hair, 0, 0.1, -0.05, {
+  kit.mesh(egg(0.102, 0.1, 0.085), look.hair, 0, 0.1, -0.05, {
     parent: head,
   })
   for (const side of [-1, 1]) {
-    kit.mesh(egg(0.03, 0.07, 0.07), LOOK.hair, side * 0.09, 0.11, -0.01, {
+    kit.mesh(egg(0.03, 0.07, 0.07), look.hair, side * 0.09, 0.11, -0.01, {
       parent: head,
     })
   }
   const fringe = kit.mesh(
     egg(0.085, 0.032, 0.05),
-    LOOK.hair,
+    look.hair,
     0.012,
     0.2,
     0.075,
@@ -288,35 +338,120 @@ function anda(kit: Kit): Figure {
     }
   )
   fringe.rotation.z = -0.2
-  // Eyes and brows only: Anda is about 70 px tall on screen.
-  for (const side of [-1, 1]) {
-    kit.mesh(egg(0.014, 0.016, 0.008), LOOK.eyes, side * 0.04, 0.105, 0.124, {
+  // Three locks over the fringe and a tuft at the crown, small enough to keep
+  // the top of the hair at 1.70 m.
+  for (const [x, y, rz] of [
+    [-0.05, 0.19, 0.5],
+    [0.0, 0.2, 0.15],
+    [0.05, 0.185, -0.35],
+  ] as const) {
+    const lock = kit.mesh(egg(0.03, 0.05, 0.03), look.hair, x, y, 0.1, {
       parent: head,
+    })
+    lock.rotation.set(0.5, 0, rz)
+  }
+  const tuft = kit.mesh(
+    new THREE.ConeGeometry(0.016, 0.06, 8).translate(0, 0.03, 0),
+    look.hair,
+    0.01,
+    0.23,
+    0,
+    { parent: head }
+  )
+  tuft.rotation.set(-0.3, 0, -0.5)
+
+  // The face (spec 3H lanjutan §2.2): eyes with a glint, that blink and can
+  // shut in a smile, rosy cheeks, brows, a nose and a small smiling mouth.
+  // One glint material for both eyes; the stage frees it with the scene.
+  const glint = new THREE.MeshBasicMaterial({ color: "#ffffff" })
+  const eyes: Array<THREE.Group> = []
+  const happyEyes: Array<THREE.Mesh> = []
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Group()
+    eye.position.set(side * 0.04, 0.105, 0.124)
+    head.add(eye)
+    kit.mesh(egg(0.016, 0.019, 0.008), look.eyes, 0, 0, 0, {
+      parent: eye,
       cast: false,
     })
+    kit.mesh(
+      new THREE.SphereGeometry(0.0055, 8, 6),
+      glint,
+      0.005,
+      0.006,
+      0.007,
+      { parent: eye, cast: false }
+    )
+    eyes.push(eye)
+    // Shut in a smile: shown only when happy (spec 3H lanjutan §3.2, §3.3).
+    const arc = kit.mesh(
+      new THREE.TorusGeometry(0.014, 0.004, 6, 12, Math.PI),
+      look.eyes,
+      side * 0.04,
+      0.1,
+      0.127,
+      { parent: head, cast: false }
+    )
+    arc.visible = false
+    happyEyes.push(arc)
+    kit.mesh(
+      egg(0.02, 0.011, 0.006),
+      kit.mat("#e77f6f", { transparent: true, opacity: 0.55, roughness: 1 }),
+      side * 0.062,
+      0.082,
+      0.112,
+      { parent: head, cast: false }
+    )
     const brow = kit.block(
       0.042,
       0.009,
       0.012,
-      LOOK.hair,
+      look.hair,
       side * 0.042,
       0.135,
       0.12,
-      {
-        parent: head,
-        cast: false,
-        r: 0.004,
-      }
+      { parent: head, cast: false, r: 0.004 }
     )
     brow.rotation.z = side * -0.12
   }
+  kit.mesh(egg(0.012, 0.016, 0.012), "#d59472", 0, 0.088, 0.128, {
+    parent: head,
+    cast: false,
+  })
+  const mouth = kit.mesh(
+    new THREE.TorusGeometry(0.014, 0.0035, 6, 12, Math.PI),
+    "#8a4a3a",
+    0,
+    0.065,
+    0.118,
+    { parent: head, cast: false }
+  )
+  mouth.rotation.z = Math.PI
   kit.scene.add(root)
-  return { root, body, torso, hem, chest, legs, arms, elbows, head, hand }
+  return {
+    root,
+    body,
+    torso,
+    hem,
+    chest,
+    legs,
+    arms,
+    elbows,
+    head,
+    hand,
+    eyes,
+    happyEyes,
+    mouth,
+  }
 }
 
 /** "Anda", the only person in the study (spec 3F §2, decision 5). */
-export function buildPeople(kit: Kit, at: Point2): People {
-  const member = anda(kit)
+export function buildPeople(
+  kit: Kit,
+  at: Point2,
+  look: AndaLook = DEFAULT_LOOK
+): People {
+  const member = anda(kit, look)
   applyPose(member, STAND)
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.42, 0.52, 40),
