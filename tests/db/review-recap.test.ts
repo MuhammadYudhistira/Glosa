@@ -193,19 +193,23 @@ describe("finish card, review and recap", () => {
       await readTime(ids.ani, books.open, "2026-10-20", 999)
       fail(
         (
-          await admin.from("word_lookups").insert([
-            { user_id: ids.ani, book_id: books.done, word: "alpha", taps: 2 },
-            { user_id: ids.ani, book_id: books.done, word: "beta", taps: 1 },
-            // A fixed date: the default now() would land inside the recap
-            // periods below once the calendar reaches them.
-            {
-              user_id: ids.ani,
-              book_id: books.open,
-              word: "gamma",
-              taps: 1,
-              first_at: "2026-09-01T00:00:00Z",
-            },
-          ])
+          await admin.from("word_lookups").insert(
+            [
+              { user_id: ids.ani, book_id: books.done, word: "alpha", taps: 2 },
+              { user_id: ids.ani, book_id: books.done, word: "beta", taps: 1 },
+              // A fixed date: the default now() would land inside the recap
+              // periods below once the calendar reaches them.
+              {
+                user_id: ids.ani,
+                book_id: books.open,
+                word: "gamma",
+                taps: 1,
+                first_at: "2026-09-01T00:00:00Z",
+              },
+            ],
+            // Rows without first_at take the column default, not null.
+            { defaultToNull: false }
+          )
         ).error
       )
       const saved = Array.from({ length: 14 }, (_, i) => ({

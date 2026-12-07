@@ -13,6 +13,25 @@ test.describe.configure({ mode: "serial" })
 const sceneOf = (page: Page) =>
   page.getByRole("region", { name: "Adegan ruang baca" })
 
+/**
+ * Marks the intro as seen before the page loads. A first visit starts at
+ * "tinggi" or "rendah", so the intro would play (no places, the camera
+ * locked) for some seconds: a test that acts at once would race it.
+ */
+async function skipIntro(page: Page) {
+  await page.addInitScript(() =>
+    localStorage.setItem("glosa:intro-seen-v1", "1")
+  )
+}
+
+/** The live room with its four places. */
+async function roomAtRest(page: Page) {
+  const scene = sceneOf(page)
+  await expect(scene.locator("canvas")).toBeVisible({ timeout: 120_000 })
+  await expect(scene).toHaveAttribute("data-live", "true")
+  await expect(scene.locator("button.lobby-hotspot")).toHaveCount(4)
+}
+
 /** The middle of a place's (unseen) button: where its anchor shows on the canvas. */
 async function centreOf(page: Page, name: string) {
   const box = await sceneOf(page)
@@ -111,9 +130,9 @@ test("the room never leaves the screen", async ({ page }) => {
 
 test("a hotspot on the 3D scene opens its page", async ({ page }) => {
   test.setTimeout(300_000)
+  await skipIntro(page)
   await signInAndOnboard(page, await createConfirmedMember())
-  const scene = sceneOf(page)
-  await expect(scene.locator("canvas")).toBeVisible({ timeout: 120_000 })
+  await roomAtRest(page)
   const desk = await centreOf(page, "Meja tulis")
   // The mouse is a fine pointer: one click opens (no name card).
   await page.mouse.click(desk.x, desk.y)
@@ -135,9 +154,10 @@ test("with reduced motion the 3D lobby stays still", async ({ page }) => {
 
 test("the 3D scene stays loaded behind Rak Saya", async ({ page }) => {
   test.setTimeout(300_000)
+  await skipIntro(page)
   await signInAndOnboard(page, await createConfirmedMember())
   const canvas = sceneOf(page).locator("canvas")
-  await expect(canvas).toBeVisible({ timeout: 120_000 })
+  await roomAtRest(page)
   await canvas.evaluate((element) => {
     element.dataset.e2eMark = "1"
   })
@@ -156,9 +176,10 @@ test("the 3D scene stays loaded behind Rak Saya", async ({ page }) => {
   )
 })
 
-// SwiftShader ends at "diam" quality, where no intro plays (spec 3H §4.1): a
-// first visit shows no "Lewati", the four places are there at once, and the
-// device is marked so a live room does not play it later either.
+// SwiftShader ends at "diam" quality, where no intro plays (spec 3H §4.1).
+// A first visit starts at "tinggi", so the intro does play until the drop to
+// "diam" ends it: once there, no "Lewati", the four places, and the device is
+// marked so a later visit does not play it again.
 test("a first visit at still quality plays no intro: no Lewati, the four places at once", async ({
   page,
 }) => {
@@ -188,9 +209,10 @@ test("at the start view every hotspot sits inside the scene", async ({
   page,
 }) => {
   test.setTimeout(300_000)
+  await skipIntro(page)
   await signInAndOnboard(page, await createConfirmedMember())
   const scene = sceneOf(page)
-  await expect(scene.locator("canvas")).toBeVisible({ timeout: 120_000 })
+  await roomAtRest(page)
   const sceneBox = await scene.boundingBox()
   if (!sceneBox) throw new Error("the lobby scene has no box")
   const buttons = scene.getByRole("button")
@@ -215,9 +237,10 @@ test("the mouse over a place names it in the room, and a click opens it", async 
   page,
 }) => {
   test.setTimeout(300_000)
+  await skipIntro(page)
   await signInAndOnboard(page, await createConfirmedMember())
   const scene = sceneOf(page)
-  await expect(scene.locator("canvas")).toBeVisible({ timeout: 120_000 })
+  await roomAtRest(page)
   const desk = await centreOf(page, "Meja tulis")
   await page.mouse.move(desk.x, desk.y)
   await expect(scene.locator(".lobby-hover-name")).toHaveText("Meja tulis")
@@ -234,9 +257,10 @@ test.describe("on a phone held upright", () => {
     page,
   }) => {
     test.setTimeout(300_000)
+    await skipIntro(page)
     await signInAndOnboard(page, await createConfirmedMember())
     const scene = sceneOf(page)
-    await expect(scene.locator("canvas")).toBeVisible({ timeout: 120_000 })
+    await roomAtRest(page)
     const card = page.locator(".lobby-card")
     const sceneBox = (await scene.boundingBox())!
     // The room fills the scene's height: Peta bintang's anchor is on screen.
@@ -259,9 +283,10 @@ test.describe("on a phone held upright", () => {
 
   test("Pusatkan shows only after the camera has moved", async ({ page }) => {
     test.setTimeout(300_000)
+    await skipIntro(page)
     await signInAndOnboard(page, await createConfirmedMember())
     const scene = sceneOf(page)
-    await expect(scene.locator("canvas")).toBeVisible({ timeout: 120_000 })
+    await roomAtRest(page)
     const center = scene.getByRole("button", { name: "Pusatkan" })
     await expect(center).toHaveCount(0)
     const box = (await scene.boundingBox())!
@@ -280,10 +305,11 @@ test.describe("on a phone held upright", () => {
     page,
   }) => {
     test.setTimeout(300_000)
+    await skipIntro(page)
     await signInAndOnboard(page, await createConfirmedMember())
     const scene = sceneOf(page)
     const canvas = scene.locator("canvas")
-    await expect(canvas).toBeVisible({ timeout: 120_000 })
+    await roomAtRest(page)
     await canvas.evaluate((element) => {
       element.dataset.e2eMark = "1"
     })
