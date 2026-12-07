@@ -71,6 +71,12 @@ export function buildOutfit(
   look: AndaLook
 ): Outfit {
   const { torso, chest, head, arms, elbows } = joints
+  // A slight self-tint keeps the navy robe readable away from the fire at night
+  // without bleaching it in daylight (spec 3H lanjutan §2.1, §6).
+  const robeMat = kit.mat(look.robe, {
+    emissive: look.robe,
+    emissiveIntensity: 0.22,
+  })
   const lining = kit.mat(look.lining, { side: THREE.BackSide })
 
   // Three panels hung at the waist; theta runs from +Z (front) toward +X,
@@ -90,7 +96,7 @@ export function buildOutfit(
       from,
       to - from
     ).scale(1, 1, 0.72)
-    kit.mesh(geometry, look.robe, 0, -ROBE_LENGTH / 2, 0, {
+    kit.mesh(geometry, robeMat, 0, -ROBE_LENGTH / 2, 0, {
       parent: pivot,
       receive: false,
     })
@@ -108,7 +114,7 @@ export function buildOutfit(
   }
 
   // The top, and in its opening the vest, the shirt's V and the tie.
-  kit.mesh(chestShape(), look.robe, 0, 0, 0, { parent: chest })
+  kit.mesh(chestShape(), robeMat, 0, 0, 0, { parent: chest })
   kit.block(0.15, 0.4, 0.02, look.vest, 0, 0.0, 0.105, {
     parent: chest,
     r: 0.02,
@@ -170,7 +176,7 @@ export function buildOutfit(
     cast: false,
   })
   // The hood, folded down the back, its lined rim.
-  kit.mesh(egg(0.12, 0.08, 0.055), look.robe, 0, 0.4, -0.12, { parent: chest })
+  kit.mesh(egg(0.12, 0.08, 0.055), robeMat, 0, 0.4, -0.12, { parent: chest })
   kit.mesh(
     new THREE.TorusGeometry(0.105, 0.012, 6, 24, Math.PI).rotateX(-0.35),
     look.lining,
@@ -182,11 +188,11 @@ export function buildOutfit(
 
   // Sleeves: the upper arm in the robe, the forearm widening to the wrist, lined, the shirt's cuff inside.
   for (const arm of arms) {
-    kit.mesh(capsule(0.05, 0.2), look.robe, 0, -0.15, 0, { parent: arm })
+    kit.mesh(capsule(0.05, 0.2), robeMat, 0, -0.15, 0, { parent: arm })
   }
   for (const elbow of elbows) {
     const sleeve = new THREE.CylinderGeometry(0.05, 0.085, 0.27, 16, 1, true)
-    kit.mesh(sleeve, look.robe, 0, -0.14, 0, { parent: elbow })
+    kit.mesh(sleeve, robeMat, 0, -0.14, 0, { parent: elbow })
     kit.mesh(sleeve, lining, 0, -0.14, 0, { parent: elbow, cast: false })
     kit.mesh(capsule(0.032, 0.16), look.shirt, 0, -0.14, 0, {
       parent: elbow,
