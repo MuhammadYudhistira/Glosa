@@ -97,7 +97,7 @@ const SHOULDER_X = 0.18
 const UPPER_ARM = 0.28
 const FOREARM = 0.3
 /** The arms hang a little away from the body. */
-const ARM_SPLAY = 0.07
+export const ARM_SPLAY = 0.07
 /** From here (thighs ahead, radians) Anda counts as seated: the "menulis" hips. */
 const SEATED_THIGHS = 1.3
 /** Seated, the front panels reach the knees: this share of their length. */
