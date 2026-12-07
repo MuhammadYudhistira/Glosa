@@ -2,6 +2,7 @@ import * as THREE from "three"
 import { type Pose, STAND } from "./activities"
 import type { Kit } from "./kit"
 import type { Point2 } from "./layout"
+import { type Outfit, ROBE_LENGTH, ROBE_TOP, buildOutfit } from "./outfit"
 import { type Held, buildHeld } from "./props"
 
 /** Anda's colours and options (spec 3H lanjutan §2.1): what a shop item will one day swap. */
@@ -51,13 +52,12 @@ export type Figure = {
   root: THREE.Group
   /** Everything but the ring: it bobs and sways while walking, and drops to sit. */
   body: THREE.Group
-  /** The upper body from the hips (cardigan, chest, arms, head), turning about the hips to lean. */
+  /** The upper body from the hips (robe, chest, arms, head), turning about the hips to lean. */
   torso: THREE.Group
-  /**
-   * The cardigan below the waist, pivoting at its top: seated, the front
-   * lies over the lap and the back gathers on the seat.
-   */
-  hem: { front: THREE.Group; back: THREE.Group }
+  /** The robe below the waist, in three panels that follow the thighs (spec 3H lanjutan §2.4). */
+  robe: Outfit["robe"]
+  /** The scarf's ends, pivoting where they leave the neck: [left, right]. */
+  scarfEnds: Outfit["scarfEnds"]
   /** The chest with the shoulders, arms and head: it rises and falls with the breath, and keeps level as the hips sway. */
   chest: THREE.Group
   legs: Array<{ hip: THREE.Group; knee: THREE.Group }>
@@ -98,11 +98,12 @@ const UPPER_ARM = 0.28
 const FOREARM = 0.3
 /** The arms hang a little away from the body. */
 const ARM_SPLAY = 0.07
-/** The cardigan's skirt: where its top is, above the hips, and how long it is. */
-const SKIRT_TOP = 0.09
-const SKIRT = 0.34
-/** How much of the skirt's back gathers up when seated. */
-const SKIRT_GATHER = 0.7
+/** From here (thighs ahead, radians) Anda counts as seated: the "menulis" hips. */
+const SEATED_THIGHS = 1.3
+/** Seated, the front panels reach the knees: this share of their length. */
+const LAP = (THIGH + 0.04) / ROBE_LENGTH
+/** Seated, this much of the back panel gathers up on the seat. */
+const ROBE_GATHER = 0.7
 
 /**
  * Turns the joints to a pose (spec 3F §4A.1). Positive values bend forward:
@@ -125,15 +126,31 @@ export function applyPose(figure: Figure, pose: Pose) {
     hip.rotation.x = -pose.hips[i]
     knee.rotation.x = pose.knees[i]
   })
-  // Seated, the cardigan's front lies along the thighs (less the lean), and
-  // its back gathers up on the seat instead of hanging through it.
-  const thighs = Math.max(0, Math.min(...pose.hips))
-  const seated = Math.min(1, thighs / 1.3)
-  figure.hem.front.rotation.x = -Math.max(0, thighs + pose.lean)
-  figure.hem.front.position.y = SKIRT_TOP * (1 - seated)
-  figure.hem.back.scale.y = 1 - SKIRT_GATHER * seated
+  // The robe follows the thighs just set.
+  drapeRobe(figure)
   // The hand stays level, so what it holds keeps upright whatever the arm does.
   figure.hand.rotation.x = pose.arms[1] + pose.elbows[1] - pose.lean
+}
+
+/**
+ * Hangs the robe's panels from the legs as they are now (spec 3H lanjutan
+ * §2.4): a front panel swings ahead with its thigh, the back one back with
+ * the thigh furthest behind; seated, the front lies over the lap to the
+ * knees and the back gathers on the seat. The angles are in the torso's
+ * frame, so the lean is taken off.
+ */
+export function drapeRobe(figure: Figure) {
+  const ahead = figure.legs.map(({ hip }) => Math.max(0, -hip.rotation.x))
+  const behind = Math.max(0, ...figure.legs.map(({ hip }) => hip.rotation.x))
+  const lean = figure.torso.rotation.x
+  const seated = Math.min(1, Math.min(...ahead) / SEATED_THIGHS)
+  ;[figure.robe.left, figure.robe.right].forEach((panel, i) => {
+    panel.rotation.x = -Math.max(0, ahead[i] + lean)
+    panel.position.y = ROBE_TOP * (1 - seated)
+    panel.scale.y = 1 - (1 - LAP) * seated
+  })
+  figure.robe.back.rotation.x = Math.max(0, behind - lean)
+  figure.robe.back.scale.y = 1 - ROBE_GATHER * seated
 }
 
 const capsule = (radius: number, length: number) =>
@@ -141,38 +158,6 @@ const capsule = (radius: number, length: number) =>
 /** A ball stretched to these radii. */
 const egg = (x: number, y: number, z: number) =>
   new THREE.SphereGeometry(1, 22, 16).scale(x, y, z)
-
-/** The cardigan's body: a lathe from the waist up, wider at the chest, rounding over the shoulders. */
-function chestShape(): THREE.BufferGeometry {
-  const profile = [
-    [0.0, -0.06],
-    [0.152, -0.06],
-    [0.153, 0.04],
-    [0.163, 0.18],
-    [0.172, 0.3],
-    [0.168, 0.36],
-    [0.14, 0.415],
-    [0.075, 0.45],
-    [0.0, 0.455],
-  ].map(([r, y]) => new THREE.Vector2(r, y))
-  return new THREE.LatheGeometry(profile, 20).scale(1, 1, 0.66)
-}
-
-/** Half of the cardigan's skirt, from the waist to mid-thigh: the front (+Z) or the back half. */
-function skirtHalf(front: boolean): THREE.BufferGeometry {
-  // Lathe angles run from +Z; the front half is centred on it.
-  // Its top tucks under the chest, so no rim shows at the waist.
-  return new THREE.CylinderGeometry(
-    0.13,
-    0.185,
-    SKIRT,
-    14,
-    1,
-    true,
-    front ? -Math.PI / 2 : Math.PI / 2,
-    Math.PI
-  ).scale(1, 1, 0.68)
-}
 
 /**
  * "Anda" as an adult (spec 3H tambahan §2.1), in the room's soft-edged
@@ -183,7 +168,6 @@ function anda(kit: Kit, look: AndaLook): Figure {
   const root = new THREE.Group()
   const body = new THREE.Group()
   root.add(body)
-  const cloth = kit.mat(look.robe, { side: THREE.DoubleSide })
 
   const legs = [-1, 1].map((side) => {
     const hip = new THREE.Group()
@@ -216,44 +200,10 @@ function anda(kit: Kit, look: AndaLook): Figure {
     parent: torso,
     r: 0.06,
   })
-  // The cardigan's skirt, in two halves hung from its top. It takes no
-  // shadows: the chest's rim would draw a ragged line on it.
-  const [front, back] = [true, false].map((isFront) => {
-    const half = new THREE.Group()
-    half.position.y = SKIRT_TOP
-    torso.add(half)
-    kit.mesh(skirtHalf(isFront), cloth, 0, -SKIRT / 2, 0, {
-      parent: half,
-      receive: false,
-    })
-    return half
-  })
-  const hem = { front, back }
 
   const chest = new THREE.Group()
   chest.position.y = CHEST_Y
   torso.add(chest)
-  kit.mesh(chestShape(), look.robe, 0, 0, 0, { parent: chest })
-  // The shirt in the cardigan's V, and its collar.
-  kit.mesh(
-    new THREE.ConeGeometry(0.075, 0.17, 3)
-      .rotateX(Math.PI)
-      .rotateY(Math.PI)
-      .scale(1, 1, 0.3),
-    look.shirt,
-    0,
-    0.345,
-    0.108,
-    { parent: chest }
-  )
-  kit.mesh(
-    new THREE.TorusGeometry(0.058, 0.02, 8, 20).rotateX(Math.PI / 2 - 0.25),
-    look.shirt,
-    0,
-    0.44,
-    0.012,
-    { parent: chest }
-  )
   kit.mesh(
     new THREE.CylinderGeometry(0.044, 0.048, 0.12, 12),
     look.skin,
@@ -268,9 +218,6 @@ function anda(kit: Kit, look: AndaLook): Figure {
     shoulder.position.set(side * SHOULDER_X, SHOULDER_Y, 0)
     shoulder.rotation.z = side * ARM_SPLAY
     chest.add(shoulder)
-    kit.mesh(capsule(0.047, UPPER_ARM - 0.08), look.robe, 0, -0.15, 0, {
-      parent: shoulder,
-    })
     return shoulder
   })
   const elbows = arms.map((shoulder, i) => {
@@ -278,9 +225,6 @@ function anda(kit: Kit, look: AndaLook): Figure {
     const elbow = new THREE.Group()
     elbow.position.y = -UPPER_ARM
     shoulder.add(elbow)
-    kit.mesh(capsule(0.042, 0.17), look.robe, 0, -0.12, 0, {
-      parent: elbow,
-    })
     kit.block(0.055, 0.1, 0.04, look.skin, 0, -FOREARM - 0.045, 0, {
       parent: elbow,
       r: 0.018,
@@ -427,12 +371,14 @@ function anda(kit: Kit, look: AndaLook): Figure {
     { parent: head, cast: false }
   )
   mouth.rotation.z = Math.PI
+  const outfit = buildOutfit(kit, { torso, chest, head, arms, elbows }, look)
   kit.scene.add(root)
   return {
     root,
     body,
     torso,
-    hem,
+    robe: outfit.robe,
+    scarfEnds: outfit.scarfEnds,
     chest,
     legs,
     arms,

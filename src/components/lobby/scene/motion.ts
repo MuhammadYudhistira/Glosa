@@ -16,7 +16,7 @@ import {
   WALK_BOUNDS,
   walkBlockers,
 } from "./layout"
-import { type Figure, type People, applyPose } from "./people"
+import { type Figure, type People, applyPose, drapeRobe } from "./people"
 import { RUN_START, type Run, finishRun, stepRun } from "./run"
 import { TURN_SPEED, steerStep } from "./steer"
 import {
@@ -69,6 +69,7 @@ export function gait(figure: Figure, phase: number | null) {
   figure.body.rotation.z = sway
   figure.chest.rotation.z = -sway
   stride(figure, phase === null ? 0 : Math.sin(phase) * LEG_SWING)
+  drapeRobe(figure)
 }
 
 /**

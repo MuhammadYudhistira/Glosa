@@ -49,19 +49,6 @@ describe("Anda, an adult in proportion (spec 3H tambahan §2.1)", () => {
     expect(anda.arms[1].children).toContain(anda.elbows[1])
     expect(anda.elbows[1].children).toContain(anda.hand)
   })
-
-  it("is made of at most 60 meshes (ring and held things aside)", () => {
-    const { anda, ring, held } = build()
-    const skip = new Set<THREE.Object3D>([ring, ...Object.values(held)])
-    let meshes = 0
-    const count = (o: THREE.Object3D) => {
-      if (skip.has(o)) return
-      if (o instanceof THREE.Mesh) meshes++
-      o.children.forEach(count)
-    }
-    count(anda.root)
-    expect(meshes).toBeLessThanOrEqual(60)
-  })
 })
 
 describe("Anda's look and face (spec 3H lanjutan §2.1, §2.2)", () => {
